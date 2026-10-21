@@ -62,6 +62,62 @@
       "better": "lower",
       "label": "Training loss",
       "meaning": "training loss, averaged over the last log interval"
+    },
+    {
+      "title": "Toy: valid sequences at 16 calls, constant rate",
+      "shows": "share of 4000 samples whose transitions all have $P(x^{l+1} \\mid x^l) > 0$; confidence-rate sampler, $K$ network calls: $x^l \\leftarrow (1 - s^l) x^l + s^l \\hat D(x)^l$, $s^l = 1 - e^{-h a(x^l)}$, $h = s_{\\max} / K$, $K = 16$, $a = 1$",
+      "kind": "curve",
+      "metric": "valid_16_conf0",
+      "better": "higher",
+      "label": "Toy: valid sequences at 16 calls, constant rate",
+      "meaning": "Markov toy: fraction of samples that are valid sequences of the chain, constant-rate sampler with 16 network calls (the same sampler for every training recipe)."
+    },
+    {
+      "title": "Toy: valid sequences at 16 calls, sampler rate = training rate",
+      "shows": "share of 4000 samples whose transitions all have $P(x^{l+1} \\mid x^l) > 0$; confidence-rate sampler, $K$ network calls: $x^l \\leftarrow (1 - s^l) x^l + s^l \\hat D(x)^l$, $s^l = 1 - e^{-h a(x^l)}$, $h = s_{\\max} / K$, $K = 16$, $a(z) = 1 + \\beta e^{-r(z)/\\lambda}$ with $\\beta$, $\\lambda$ of the training paths",
+      "kind": "curve",
+      "metric": "valid_16_conf_matched",
+      "better": "higher",
+      "label": "Toy: valid sequences at 16 calls, sampler rate = training rate",
+      "meaning": "Markov toy: fraction of valid samples when the sampler uses the same confidence rate the denoiser was trained on (adaptive-denoiser subprojects only)."
+    },
+    {
+      "title": "Toy: pair total variation at 16 calls, constant rate",
+      "shows": "$\\mathrm{TV} = \\frac{1}{2} \\sum_{u,v} |\\hat p(u,v) - p(u,v)|$, $p(u,v)$ = frequency of adjacent pairs $(x^l, x^{l+1}) = (u, v)$; confidence-rate sampler, $K$ network calls: $x^l \\leftarrow (1 - s^l) x^l + s^l \\hat D(x)^l$, $s^l = 1 - e^{-h a(x^l)}$, $h = s_{\\max} / K$, $K = 16$, $a = 1$",
+      "kind": "curve",
+      "metric": "tv_16_conf0",
+      "better": "lower",
+      "label": "Toy: pair total variation at 16 calls, constant rate",
+      "meaning": "Markov toy: distance between sampled and true frequencies of adjacent token pairs; 0 is exact."
+    },
+    {
+      "title": "WikiText-2: perplexity at 32 calls, constant rate (void if entropy < 3.9)",
+      "shows": "$\\mathrm{PPL} = \\exp\\big(-\\frac{1}{N}\\sum_n \\log p_{\\mathrm{GPT2L}}(w_n \\mid w_{<n})\\big)$ over 1024 samples; confidence-rate sampler, $K$ network calls: $x^l \\leftarrow (1 - s^l) x^l + s^l \\hat D(x)^l$, $s^l = 1 - e^{-h a(x^l)}$, $h = s_{\\max} / K$, $K = 32$, $a = 1$",
+      "kind": "curve",
+      "metric": "gen_ppl_32_conf0",
+      "log_y": true,
+      "better": "lower",
+      "label": "WikiText-2: perplexity at 32 calls, constant rate (void if entropy < 3.9)",
+      "meaning": "GPT-2 Large perplexity of 32-call samples of best.pt; void when the entropy of the same samples is below 3.9 (repetitive samples)."
+    },
+    {
+      "title": "WikiText-2: entropy at 32 calls, constant rate",
+      "shows": "$H$ = mean over 1024 samples of $-\\sum_v q_v \\log q_v$, $q_v$ = frequency of token $v$ in the sample; confidence-rate sampler, $K$ network calls: $x^l \\leftarrow (1 - s^l) x^l + s^l \\hat D(x)^l$, $s^l = 1 - e^{-h a(x^l)}$, $h = s_{\\max} / K$, $K = 32$, $a = 1$",
+      "kind": "curve",
+      "metric": "entropy_32_conf0",
+      "better": "higher",
+      "label": "WikiText-2: entropy at 32 calls, constant rate",
+      "meaning": "token entropy inside one sample; below 3.9 the samples repeat tokens and their perplexity is void."
+    },
+    {
+      "title": "WikiText-2: perplexity at 32 calls, sampler rate = training rate (void if entropy < 3.9)",
+      "shows": "$\\mathrm{PPL}$ as above over 1024 samples; confidence-rate sampler, $K$ network calls: $x^l \\leftarrow (1 - s^l) x^l + s^l \\hat D(x)^l$, $s^l = 1 - e^{-h a(x^l)}$, $h = s_{\\max} / K$, $K = 32$, $a(z) = 1 + \\beta e^{-r(z)/\\lambda}$ with $\\beta$, $\\lambda$ of the training paths",
+      "kind": "curve",
+      "metric": "gen_ppl_32_conf_matched",
+      "log_y": true,
+      "better": "lower",
+      "label": "WikiText-2: perplexity at 32 calls, sampler rate = training rate (void if entropy < 3.9)",
+      "meaning": "GPT-2 Large perplexity when the sampler uses the confidence rate the denoiser was trained on (adaptive-denoiser subprojects only); check entropy_32_conf_matched >= 3.9."
     }
   ],
   "glossary": {
