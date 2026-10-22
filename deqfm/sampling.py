@@ -255,7 +255,7 @@ def sample_adaptive_speed(model, cond, clock, num, grid, beta=4.0, score="maxpro
 @nb.core
 @torch.no_grad()
 def sample_speed_clock(model, cond, clock, num, steps, beta=16.0, power=4.0, score="maxprob", device="cpu", snap=True,
-                       floor=0.0, base=1.0, threshold=None, x0=None, pos_time=False):
+                       floor=0.0, base=1.0, threshold=None, x0=None, pos_time=False, lag=0.0):
     """Continuous adaptive speed in the decoding-error clock, for a denoiser (Section 7.2 of the notes, equations 31-32).
 
     Every position has its own progress u^l in [0, 1] (u = tau(t), the decoding-error clock) and noise time t^l = tau^{-1}(u^l).
@@ -267,7 +267,8 @@ def sample_speed_clock(model, cond, clock, num, steps, beta=16.0, power=4.0, sco
     beta = 0 is the plain Euler sampler on the decoding-clock grid. base < 1: unsure positions move slower than the
     grid and wait for the others; whatever is left at the last step is taken to the end in one jump.
     `threshold` h replaces the law by the binary one, psi(g) = base + beta 1[g > h] (beta large: commit at once).
-    A network told the time gets the time of the plain K-step grid, or with `pos_time` each position's own t^l."""
+    A network told the time gets the time of the plain K-step grid, tau^{-1}(max(0, k / K - lag)), or with `pos_time`
+    each position's own t^l."""
     from .losses import confidence
     f = probs_fn(make_fn(model, cond, clock, model.vocab_size))
     V, rep = model.vocab_size, get_reparam(model.vocab_size)
@@ -277,7 +278,7 @@ def sample_speed_clock(model, cond, clock, num, steps, beta=16.0, power=4.0, sco
     zeros = torch.zeros(num, device=device)
     for k in range(steps):
         # a network that is told the time gets the time of the plain K-step grid (the positions it is unsure about)
-        p = f(x, t if pos_time else zeros + float(rep.t(torch.tensor([k / steps]))), zeros)
+        p = f(x, t if pos_time else zeros + float(rep.t(torch.tensor([max(0.0, k / steps - lag)]))), zeros)
         g = (confidence(p, score) - floor).clamp_min(0.0)
         boost = g.pow(power) if threshold is None else (g > threshold).float()     # threshold: the binary law, for comparison
         new_u = (u + (base + beta * boost) / steps).clamp(max=1.0)

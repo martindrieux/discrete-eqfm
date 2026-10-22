@@ -46,7 +46,7 @@ return $\arg\max_v x^l_v$ for every position $l$
 input: steps $K$, speed law $\psi(g) = b + \beta g^p$, or the binary law $\psi(g) = b + \beta \cdot 1[g > h]$ (comparison)
 $x \sim \mathcal{N}(0, I)$, progress $u^l = 0$, $t^l = 0$ for every position
 for $k = 1, \dots, K$:
-    $p = \hat D(x)$, $g^l = \max_v p^l_v$   // a network told the time gets $\tau^{-1}(\frac{k-1}{K})$, or its own $t^l$ per position (evaluation option pos_time)
+    $p = \hat D(x)$, $g^l = \max_v p^l_v$   // a network told the time gets $\tau^{-1}(\max(0, \frac{k-1}{K} - \delta))$, $\delta$ = evaluation option lag (default 0), or its own $t^l$ per position (evaluation option pos_time)
     $u'^l = \min(1, u^l + \frac{1}{K}\psi(g^l))$; at $k = K$: $u'^l = 1$
     $t'^l = \tau^{-1}(u'^l)$, $\kappa^l = \frac{t'^l - t^l}{1 - t^l}$, $x^l \leftarrow (1 - \kappa^l) x^l + \kappa^l p^l$ for positions with $u^l < 1$
     positions that reach $u'^l = 1$: $x^l \leftarrow$ one-hot of $\arg\max_v p^l_v$, and they no longer move
