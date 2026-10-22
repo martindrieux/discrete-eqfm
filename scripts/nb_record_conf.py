@@ -38,11 +38,16 @@ def describe(cfg):
                     r"$\frac{d}{ds} I_s^l = x_1^l - I_s^l$ ($a = 1$: $\beta$ = \cfg{loss.conf_beta}), $s \sim \mathrm{Exp}(\rho)$, $\rho$ = \cfg{loss.conf_s_rate}")
         return ("Denoiser on confidence-rate paths",
                 r"$\frac{d}{ds} I_s^l = a(I_s^l)(x_1^l - I_s^l)$, $a(z) = 1 + \beta e^{-r(z)/\lambda}$, $\beta$ = \cfg{loss.conf_beta}, $\lambda$ = \cfg{loss.conf_lambda}, $s \sim \mathrm{Exp}(\rho)$, $\rho$ = \cfg{loss.conf_s_rate}")
+    told = cfg["model.cond"] == "time"
     if cfg[L + "independent_times"]:
-        return ("Denoiser with one time per position (diffusion forcing)",
-                r"$t^l$ drawn independently for every position $l$ by \cfg{loss.diag_time}, $x^l = I_{t^l}^l$")
-    return ("Denoiser with one time per sequence",
-            r"$t^l = t$ for all $l$, $t$ drawn by \cfg{loss.diag_time}, $x = I_t$")
+        mix = cfg.get(L + "independent_frac", 1.0) < 1
+        title = "Denoiser with one time per position" + (" on a share of the sequences" if mix else " (diffusion forcing)")
+        f = (r"$t^l$ drawn independently for every position $l$ by \cfg{loss.diag_time}" +
+             (r" with probability $f$ = \cfg{loss.independent_frac} per sequence, else $t^l = t$ for all $l$" if mix else "") +
+             r", $x^l = I_{t^l}^l$")
+        return (title + (", told each position's time" if told else ""), f + (r"; network input $\tau(t^l)$" if told else ""))
+    return ("Denoiser with one time per sequence" + (", told the time" if told else ""),
+            r"$t^l = t$ for all $l$, $t$ drawn by \cfg{loss.diag_time}, $x = I_t$" + (r"; network input $\tau(t)$" if told else ""))
 
 
 def record(d):

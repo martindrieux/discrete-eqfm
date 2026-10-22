@@ -58,8 +58,12 @@ def make_field_loss(cfg, vocab_size, clock):
             B, Lq = tokens.shape
             t_pos, w_pos = sample_diag_time(B * Lq, L.diag_time, L.t_eps, tokens.device, rep, L.stratified)
             t_pos, w_pos = t_pos.view(B, Lq), w_pos.view(B, Lq)
+            if L.independent_frac < 1:   # the other samples keep one time for the whole sequence
+                shared = torch.rand(B, 1, device=tokens.device) >= L.independent_frac
+                t_pos, w_pos = torch.where(shared, t[:, None], t_pos), torch.where(shared, w[:, None], w_pos)
             x = sample_state(tokens, vocab_size, t_pos)
-            loss = diagonal_data_loss(fn(x, t_pos.mean(1), torch.zeros_like(t)), tokens, w_pos)
+            # a network told the time (model.cond = time) gets each position's own t^l; the others ignore it
+            loss = diagonal_data_loss(fn(x, t_pos, torch.zeros_like(t)), tokens, w_pos)
             return loss, {"loss": loss.item()}
         if L.adaptive != "off" and getattr(loss_fn, "step", 0) >= L.adaptive_start:
             # a denoiser has no map to the end: its own output scores the positions

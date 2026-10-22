@@ -255,7 +255,7 @@ def sample_adaptive_speed(model, cond, clock, num, grid, beta=4.0, score="maxpro
 @nb.core
 @torch.no_grad()
 def sample_speed_clock(model, cond, clock, num, steps, beta=16.0, power=4.0, score="maxprob", device="cpu", snap=True,
-                       floor=0.0, base=1.0, threshold=None, x0=None):
+                       floor=0.0, base=1.0, threshold=None, x0=None, pos_time=False):
     """Continuous adaptive speed in the decoding-error clock, for a denoiser (Section 7.2 of the notes, equations 31-32).
 
     Every position has its own progress u^l in [0, 1] (u = tau(t), the decoding-error clock) and noise time t^l = tau^{-1}(u^l).
@@ -266,7 +266,8 @@ def sample_speed_clock(model, cond, clock, num, steps, beta=16.0, power=4.0, sco
     A position that reaches u^l = 1 is set to the one-hot vector of its most likely token (`snap`) and stops.
     beta = 0 is the plain Euler sampler on the decoding-clock grid. base < 1: unsure positions move slower than the
     grid and wait for the others; whatever is left at the last step is taken to the end in one jump.
-    `threshold` h replaces the law by the binary one, psi(g) = base + beta 1[g > h] (beta large: commit at once)."""
+    `threshold` h replaces the law by the binary one, psi(g) = base + beta 1[g > h] (beta large: commit at once).
+    A network told the time gets the time of the plain K-step grid, or with `pos_time` each position's own t^l."""
     from .losses import confidence
     f = probs_fn(make_fn(model, cond, clock, model.vocab_size))
     V, rep = model.vocab_size, get_reparam(model.vocab_size)
@@ -276,7 +277,7 @@ def sample_speed_clock(model, cond, clock, num, steps, beta=16.0, power=4.0, sco
     zeros = torch.zeros(num, device=device)
     for k in range(steps):
         # a network that is told the time gets the time of the plain K-step grid (the positions it is unsure about)
-        p = f(x, zeros + float(rep.t(torch.tensor([k / steps]))), zeros)
+        p = f(x, t if pos_time else zeros + float(rep.t(torch.tensor([k / steps]))), zeros)
         g = (confidence(p, score) - floor).clamp_min(0.0)
         boost = g.pow(power) if threshold is None else (g > threshold).float()     # threshold: the binary law, for comparison
         new_u = (u + (base + beta * boost) / steps).clamp(max=1.0)
@@ -300,15 +301,18 @@ def sample_conf_rate(model, cond, clock, num, steps, s_max, beta, lam, device="c
 
     One evaluation per step, step length h = s_max / K in elapsed time:
         p = D(x),   a^l = 1 + beta exp(-r(x^l) / lambda),   s^l = 1 - exp(-h a^l),   x^l <- (1 - s^l) x^l + s^l p^l.
-    No commits; argmax at the end. beta = 0 is the constant-rate Euler sampler on a grid uniform in log(1 - t)."""
+    No commits; argmax at the end. beta = 0 is the constant-rate Euler sampler on a grid uniform in log(1 - t).
+    Each position's time t^l = 1 - prod(1 - s^l) is tracked; a network told the time (cond = time) gets it."""
     from .losses import conf_distance, conf_rate
     f = probs_fn(make_fn(model, cond, clock, model.vocab_size))
     x = torch.randn(num, model.seq_len, model.vocab_size, device=device)
     zeros, h = torch.zeros(num, device=device), s_max / steps
+    c = torch.ones(num, model.seq_len, device=device)            # noise coefficient 1 - t^l of every position
     for _ in range(steps):
-        p = f(x, zeros, zeros)
+        p = f(x, 1 - c, zeros)
         k = (1 - torch.exp(-h * conf_rate(conf_distance(x), beta, lam))).unsqueeze(-1)
         x = (1 - k) * x + k * p
+        c = c * (1 - k.squeeze(-1))
     return x.argmax(dim=-1)
 
 

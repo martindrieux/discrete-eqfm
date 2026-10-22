@@ -49,6 +49,8 @@ DEFAULTS = {
                                          # g^l ~ U[0, 1], beta ~ U[0, beta_max], on a share context_frac of the samples
         "context_frac": 1.0,             # fraction of the samples that get clean positions
         "independent_times": False,      # denoiser: one time per position, t^l drawn independently by diag_time (and its weight)
+        "independent_frac": 1.0,         # with independent_times: share of the samples with one time per position; the
+                                         # others keep one time for the whole sequence (diffusion-forcing mixture)
         "conf_paths": False,             # denoiser: states on the confidence-rate paths dI^l/ds = a(I^l)(x_1^l - I^l),
                                          # s ~ Exp(conf_s_rate), loss omega(I_s) CE / q(s) (losses.conf_rate_state)
         "conf_beta": 4.0,                # a(z) = 1 + beta chi(z), chi(z) = exp(-r(z) / lambda), r(z) = min_v |z - e_v|^2

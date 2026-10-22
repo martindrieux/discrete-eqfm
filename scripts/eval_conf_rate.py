@@ -2,13 +2,14 @@
 speed, for several numbers of network evaluations K, and writes the metrics.
 
     python scripts/eval_conf_rate.py CKPT out=results.json [K=8,16,32,256] [beta=0,4] [lam=4] [s_max=4]
-                                     [speed_beta=0,1,4,16] [num=...] [ema=true]
+                                     [speed_beta=0,1,4,16] [num=...] [ema=true] [pos_time=false|true|both]
 
 Samplers, K evaluations each:
     conf   x^l <- (1 - s^l) x^l + s^l D(x)^l, s^l = 1 - exp(-h a(x^l)), a = 1 + beta exp(-r(x^l) / lambda), h = s_max / K
            (beta = 0: the constant rate; one row per beta)
     speed  continuous adaptive speed in the decoding-error clock, psi(g) = 1 + beta g with g = max_v D(x)^l_v
-           (sample_speed_clock, base 1, power 1; beta = 0: tied clocks, the plain Euler sampler on the decoding-clock grid)
+           (sample_speed_clock, base 1, power 1; beta = 0: tied clocks, the plain Euler sampler on the decoding-clock grid);
+           a network told the time gets the grid time, or with pos_time each position's own time (rows "speed_pos")
 Markov toy (data.name = markov): exact metrics of the dataset (valid, pair TV, ...). Text (data.name = blocks):
 GPT-2 Large perplexity and token-histogram entropy, as scripts/eval_lm.py.
 """
@@ -65,8 +66,10 @@ def main():
     for K in [int(v) for v in opt.get("K", "8,16,32,256").split(",")]:
         for beta in floats("beta", "0,4"):
             add("conf", K, beta, run(lambda n: sample_conf_rate(model, cond, clock, n, K, s_max, beta, lam, dev)))
-        for beta in floats("speed_beta", "0,1,4,16"):
-            add("speed", K, beta, run(lambda n: sample_speed_clock(model, cond, clock, n, K, beta, 1.0, device=dev)))
+        for pos in {"both": (False, True), "true": (True,)}.get(opt.get("pos_time", "false"), (False,)):
+            for beta in floats("speed_beta", "0,1,4,16"):
+                add("speed_pos" if pos else "speed", K, beta,
+                    run(lambda n: sample_speed_clock(model, cond, clock, n, K, beta, 1.0, device=dev, pos_time=pos)))
 
 
 if __name__ == "__main__":

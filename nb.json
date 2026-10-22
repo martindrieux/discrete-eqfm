@@ -265,7 +265,8 @@
       "loss.conf_beta": "$\\beta$ in $a(z) = 1 + \\beta e^{-r(z)/\\lambda}$; $\\beta = 0$: constant rate",
       "loss.conf_lambda": "$\\lambda$ in $a(z) = 1 + \\beta e^{-r(z)/\\lambda}$, $r(z) = \\min_v \\lVert z - e_v \\rVert^2$",
       "loss.conf_s_rate": "$\\rho$ in $s \\sim \\mathrm{Exp}(\\rho)$",
-      "loss.conf_ode_steps": "midpoint steps of the per-position path ODE"
+      "loss.conf_ode_steps": "midpoint steps of the per-position path ODE",
+      "loss.independent_frac": "$f$: with `loss.independent_times`, probability that a sequence gets one time per position; otherwise $t^l = t$ for all $l$ (one shared time)"
     },
     "symbols": {
       "x_1": "one-hot matrix in $\\mathbb{R}^{L \\times V}$ of a data sequence $y$ of $L$ tokens from a vocabulary of size $V$",
