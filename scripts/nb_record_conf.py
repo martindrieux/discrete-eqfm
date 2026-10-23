@@ -39,6 +39,12 @@ def describe(cfg):
         return ("Denoiser on confidence-rate paths",
                 r"$\frac{d}{ds} I_s^l = a(I_s^l)(x_1^l - I_s^l)$, $a(z) = 1 + \beta e^{-r(z)/\lambda}$, $\beta$ = \cfg{loss.conf_beta}, $\lambda$ = \cfg{loss.conf_lambda}, $s \sim \mathrm{Exp}(\rho)$, $\rho$ = \cfg{loss.conf_s_rate}")
     told = cfg["model.cond"] == "time"
+    if cfg.get(L + "random_speed", 0) > 0:
+        clock = cfg.get(L + "random_speed_clock", False)
+        title = "Denoiser with times ahead of a shared clock" + (" on a share of the sequences" if cfg[L + "context_frac"] < 1 else "")
+        f = (r"$u^l = \min(1, \tau(t)(1 + \beta g^l))$, $t^l = \tau^{-1}(u^l)$" if clock else r"$t^l = \min(1, t(1 + \beta g^l))$") + \
+            r", $g^l \sim \mathcal{U}[0,1]$, $\beta \sim \mathcal{U}[0, \cfg{loss.random_speed}]$ on a share \cfg{loss.context_frac} of the sequences"
+        return (title + (", told the shared time" if told else ""), f + (r"; network input $\tau(t)$" if told else ""))
     if cfg[L + "independent_times"]:
         mix = cfg.get(L + "independent_frac", 1.0) < 1
         title = "Denoiser with one time per position" + (" on a share of the sequences" if mix else " (diffusion forcing)")

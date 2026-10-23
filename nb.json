@@ -236,7 +236,7 @@
       "dbtm.ril_refresh": "DBTM: steps between two refreshes of the frozen copy used as self-distillation teacher",
       "dbtm.lambda_ril": "DBTM: weight of the data-supervised rollout loss",
       "dbtm.lambda_semi": "DBTM: weight of the self-distillation rollout loss",
-      "loss.context_frac": "share of the samples that get random clean positions (`loss.partial_context`)",
+      "loss.context_frac": "share of the samples that get random clean positions (`loss.partial_context`) or spread times (`loss.random_speed`); the others keep one time $t$",
       "loss.freeze_context": "if true, clean positions $C$ do not move inside target jumps and the losses sum over $l \\notin C$",
       "loss.adaptive": "clean positions chosen by the model: off; binary $C = \\{l : \\max_v p^l_v > h\\}$, $p$ = model at $I_t$; rollout: $C$ grown along the grid; speed: $\\dot t^l = 1 + \\beta g^l$",
       "loss.adaptive_h": "$h$: confidence threshold for a clean position, $\\max_v p^l_v > h$",
@@ -266,7 +266,8 @@
       "loss.conf_lambda": "$\\lambda$ in $a(z) = 1 + \\beta e^{-r(z)/\\lambda}$, $r(z) = \\min_v \\lVert z - e_v \\rVert^2$",
       "loss.conf_s_rate": "$\\rho$ in $s \\sim \\mathrm{Exp}(\\rho)$",
       "loss.conf_ode_steps": "midpoint steps of the per-position path ODE",
-      "loss.independent_frac": "$f$: with `loss.independent_times`, probability that a sequence gets one time per position; otherwise $t^l = t$ for all $l$ (one shared time)"
+      "loss.independent_frac": "$f$: with `loss.independent_times`, probability that a sequence gets one time per position; otherwise $t^l = t$ for all $l$ (one shared time)",
+      "loss.random_speed_clock": "if true, `loss.random_speed` acts in the decoding-error clock: $u^l = \\min(1, \\tau(t)(1 + \\beta g^l))$, $t^l = \\tau^{-1}(u^l)$"
     },
     "symbols": {
       "x_1": "one-hot matrix in $\\mathbb{R}^{L \\times V}$ of a data sequence $y$ of $L$ tokens from a vocabulary of size $V$",

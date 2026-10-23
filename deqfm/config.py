@@ -47,6 +47,7 @@ DEFAULTS = {
         "partial_context": False,        # per sample, a fraction f ~ U[0, 1] of the positions is clean
         "random_speed": 0.0,             # denoiser: beta_max > 0 gives one time per position, t^l = min(1, t (1 + beta g^l)),
                                          # g^l ~ U[0, 1], beta ~ U[0, beta_max], on a share context_frac of the samples
+        "random_speed_clock": False,     # random_speed in the decoding-error clock: u^l = min(1, tau(t)(1 + beta g^l)), t^l = tau^{-1}(u^l)
         "context_frac": 1.0,             # fraction of the samples that get clean positions
         "independent_times": False,      # denoiser: one time per position, t^l drawn independently by diag_time (and its weight)
         "independent_frac": 1.0,         # with independent_times: share of the samples with one time per position; the

@@ -71,7 +71,14 @@ def make_field_loss(cfg, vocab_size, clock):
             x, clean = _adaptive(L, lambda y, s: score(y, s, torch.zeros_like(s)), tokens, vocab_size, t)
             noisy, logs = ~clean, {"clean": clean.float().mean().item()}
         elif L.random_speed > 0:      # one time per position, as an adaptive-speed schedule with random confidences
-            t_pos = random_speed_times(t, tokens.shape[1], L.random_speed, L.context_frac)
+            if L.random_speed_clock:  # in the decoding-error clock u = tau(t), where the speed sampler moves
+                r = get_reparam(vocab_size)
+                u_pos = random_speed_times(r.tau(t), tokens.shape[1], L.random_speed, L.context_frac)
+                u = r.tau(t)[:, None]          # positions that did not move ahead keep the exact t
+                ahead = torch.where(u_pos >= 1, torch.ones_like(u_pos), r.t(u_pos))
+                t_pos = torch.where(u_pos > u, ahead, t[:, None].expand_as(u_pos))
+            else:
+                t_pos = random_speed_times(t, tokens.shape[1], L.random_speed, L.context_frac)
             x, noisy = sample_state(tokens, vocab_size, t_pos), t_pos < 1
             logs = {"clean": (t_pos >= 1).float().mean().item()}
         elif L.partial_context:
