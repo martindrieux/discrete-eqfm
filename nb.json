@@ -289,7 +289,12 @@
       "\\hat\\Phi_\\sigma": "jump of the learned flow map: $\\hat\\Phi_\\sigma(x) = (1-\\sigma)x + \\sigma\\hat\\delta_\\sigma(x)$ (exponential clock, $\\kappa = \\sigma$)",
       "C": "set of clean positions of a state: $x^l = x_1^l$ for $l \\in C$, $x^l = I_t^l$ otherwise",
       "T": "Beckmann transport map $T(x) \\in \\mathcal{S}$: one time-free network sending a state to the data in one evaluation",
-      "\\tau": "decoding-error clock: $\\tau(t) = 1 - \\frac{V}{V-1} P(\\arg\\max_v I_t^l \\ne \\text{token})$; $\\tau(t) \\sim \\mathcal{U}[0,1]$ puts $t$ where tokens are decided"
+      "\\tau": "decoding-error clock: $\\tau(t) = 1 - \\frac{V}{V-1} P(\\arg\\max_v I_t^l \\ne \\text{token})$; $\\tau(t) \\sim \\mathcal{U}[0,1]$ puts $t$ where tokens are decided",
+      "t^l": "noise time of position $l$; $I^l = (1 - t^l) x_0^l + t^l x_1^l$",
+      "u^l": "progress of position $l$ in the decoding-error clock, $u^l = \\tau(t^l)$",
+      "\\beta'": "adaptive-speed sampler: speed $\\psi = 1 + \\beta' g^l$ ($\\beta' = 0$: tied clocks)",
+      "\\delta": "lag of the told time: the network is told $\\tau^{-1}(\\max(0, k/K - \\delta))$ at step $k$",
+      "f": "share of the training sequences with one time per position (`loss.independent_frac`, `loss.context_frac`)"
     }
   },
   "formula": "$L = \\mathbb{E}\\big[-w(t)\\, x_1 \\cdot \\log \\hat\\delta_0(I_t)\\big] + \\alpha\\, \\mathbb{E}\\big[-\\bar\\delta \\cdot \\log \\hat\\delta_\\kappa(I_t)\\big]$, $I_t = (1-t)x_0 + t x_1$, $\\bar\\delta$ = stop-gradient target (semigroup, Lagrangian or Eulerian). Sampling: $x \\leftarrow (1-\\kappa_k)x + \\kappa_k \\hat\\delta_{\\kappa_k}(x)$, $k = 0..K-1$, $\\kappa_{K-1} = 1$, output $\\arg\\max_v x^l_v$.",
