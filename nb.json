@@ -267,7 +267,8 @@
       "loss.conf_s_rate": "$\\rho$ in $s \\sim \\mathrm{Exp}(\\rho)$",
       "loss.conf_ode_steps": "midpoint steps of the per-position path ODE",
       "loss.independent_frac": "$f$: with `loss.independent_times`, probability that a sequence gets one time per position; otherwise $t^l = t$ for all $l$ (one shared time)",
-      "loss.random_speed_clock": "if true, `loss.random_speed` acts in the decoding-error clock: $u^l = \\min(1, \\tau(t)(1 + \\beta g^l))$, $t^l = \\tau^{-1}(u^l)$"
+      "loss.random_speed_clock": "if true, `loss.random_speed` acts in the decoding-error clock: $u^l = \\min(1, \\tau(t)(1 + \\beta g^l))$, $t^l = \\tau^{-1}(u^l)$",
+      "loss.clock_spread": "$\\nu$: with `loss.independent_times`, $t^l = \\tau^{-1}(\\tau(t) + \\nu \\epsilon^l)$, $\\epsilon^l \\sim \\mathcal{U}[-1, 1]$, instead of independent draws (0: off)"
     },
     "symbols": {
       "x_1": "one-hot matrix in $\\mathbb{R}^{L \\times V}$ of a data sequence $y$ of $L$ tokens from a vocabulary of size $V$",
@@ -294,7 +295,8 @@
       "u^l": "progress of position $l$ in the decoding-error clock, $u^l = \\tau(t^l)$",
       "\\beta'": "adaptive-speed sampler: speed $\\psi = 1 + \\beta' g^l$ ($\\beta' = 0$: tied clocks)",
       "\\delta": "lag of the told time: the network is told $\\tau^{-1}(\\max(0, k/K - \\delta))$ at step $k$",
-      "f": "share of the training sequences with one time per position (`loss.independent_frac`, `loss.context_frac`)"
+      "f": "share of the training sequences with one time per position (`loss.independent_frac`, `loss.context_frac`)",
+      "\\nu": "half-width of the spread of the per-position clocks around the shared one, $u^l = \\tau(t) + \\nu \\epsilon^l$, $\\epsilon^l \\sim \\mathcal{U}[-1, 1]$"
     }
   },
   "formula": "$L = \\mathbb{E}\\big[-w(t)\\, x_1 \\cdot \\log \\hat\\delta_0(I_t)\\big] + \\alpha\\, \\mathbb{E}\\big[-\\bar\\delta \\cdot \\log \\hat\\delta_\\kappa(I_t)\\big]$, $I_t = (1-t)x_0 + t x_1$, $\\bar\\delta$ = stop-gradient target (semigroup, Lagrangian or Eulerian). Sampling: $x \\leftarrow (1-\\kappa_k)x + \\kappa_k \\hat\\delta_{\\kappa_k}(x)$, $k = 0..K-1$, $\\kappa_{K-1} = 1$, output $\\arg\\max_v x^l_v$.",

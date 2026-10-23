@@ -50,6 +50,8 @@ DEFAULTS = {
         "random_speed_clock": False,     # random_speed in the decoding-error clock: u^l = min(1, tau(t)(1 + beta g^l)), t^l = tau^{-1}(u^l)
         "context_frac": 1.0,             # fraction of the samples that get clean positions
         "independent_times": False,      # denoiser: one time per position, t^l drawn independently by diag_time (and its weight)
+        "clock_spread": 0.0,             # with independent_times, > 0: t^l = tau^{-1}(tau(t) + sigma eps^l), eps^l ~ U[-1, 1],
+                                         # instead of independent draws (sigma = clock_spread)
         "independent_frac": 1.0,         # with independent_times: share of the samples with one time per position; the
                                          # others keep one time for the whole sequence (diffusion-forcing mixture)
         "conf_paths": False,             # denoiser: states on the confidence-rate paths dI^l/ds = a(I^l)(x_1^l - I^l),

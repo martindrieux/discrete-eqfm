@@ -58,6 +58,12 @@ def make_field_loss(cfg, vocab_size, clock):
             B, Lq = tokens.shape
             t_pos, w_pos = sample_diag_time(B * Lq, L.diag_time, L.t_eps, tokens.device, rep, L.stratified)
             t_pos, w_pos = t_pos.view(B, Lq), w_pos.view(B, Lq)
+            if L.clock_spread > 0:       # instead: spread around the shared time in the clock, u^l = tau(t) + sigma eps^l
+                r = get_reparam(vocab_size)
+                u_pos = r.tau(t)[:, None] + L.clock_spread * (2 * torch.rand(B, Lq, device=tokens.device) - 1)
+                top = torch.maximum(t, r.t(torch.full_like(t, 1 - 1e-4)))[:, None].expand_as(u_pos)
+                t_pos = torch.where(u_pos >= 1, top, r.t(u_pos.clamp(min=0.0)))
+                w_pos = w[:, None].expand_as(t_pos)
             if L.independent_frac < 1:   # the other samples keep one time for the whole sequence
                 shared = torch.rand(B, 1, device=tokens.device) >= L.independent_frac
                 t_pos, w_pos = torch.where(shared, t[:, None], t_pos), torch.where(shared, w[:, None], w_pos)

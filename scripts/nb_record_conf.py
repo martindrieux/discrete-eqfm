@@ -47,8 +47,11 @@ def describe(cfg):
         return (title + (", told the shared time" if told else ""), f + (r"; network input $\tau(t)$" if told else ""))
     if cfg[L + "independent_times"]:
         mix = cfg.get(L + "independent_frac", 1.0) < 1
-        title = "Denoiser with one time per position" + (" on a share of the sequences" if mix else " (diffusion forcing)")
-        f = (r"$t^l$ drawn independently for every position $l$ by \cfg{loss.diag_time}" +
+        spread = cfg.get(L + "clock_spread", 0) > 0
+        title = ("Denoiser with times spread around a shared clock" if spread else "Denoiser with one time per position") + \
+            (" on a share of the sequences" if mix else "" if spread else " (diffusion forcing)")
+        f = ((r"$t^l = \tau^{-1}(\tau(t) + \nu \epsilon^l)$, $\epsilon^l \sim \mathcal{U}[-1, 1]$, $\nu$ = \cfg{loss.clock_spread}" if spread else
+              r"$t^l$ drawn independently for every position $l$ by \cfg{loss.diag_time}") +
              (r" with probability $f$ = \cfg{loss.independent_frac} per sequence, else $t^l = t$ for all $l$" if mix else "") +
              r", $x^l = I_{t^l}^l$")
         return (title + (", told each position's time" if told else ""), f + (r"; network input $\tau(t^l)$" if told else ""))
