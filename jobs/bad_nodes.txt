@@ -22,3 +22,4 @@ babel-x5-20
 babel-u5-24
 babel-x9-20
 babel-o9-20
+babel-s5-24

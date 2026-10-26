@@ -41,7 +41,7 @@ DEFAULTS = {
     "model": {"dim": 512, "depth": 8, "heads": 8, "cond_dim": 128, "dropout": 0.1, "softcap": 50.0, "logit_cap": 30.0},
     "fmlmplus": {"sample_clean": "uniform", "time_sampling": "uniform_diff", "diagonal_fraction": 0.5,
                  "add_boundary": True, "boundary_prob": 32, "p_distill": 0.0, "distillation_method": "PSD",
-                 "antithetic": True, "t_min": 0.0, "t_max": 1.0},
+                 "antithetic": True, "t_min": 0.0, "t_max": 1.0, "off_target": "psd"},
     "train": {"steps": 100000, "batch_size": 64, "grad_accum": 8, "lr": 3.0e-4, "warmup": 2500,
               "betas": [0.9, 0.999], "eps": 1.0e-8, "weight_decay": 0.0, "grad_clip": 1.0, "ema": 0.9999,
               "precision": "bf16", "num_workers": 4, "log_every": 100, "save_every": 2500, "keep_every": 20000,
@@ -194,8 +194,73 @@ def sample_st(B, L, accum_step, layout, gen, F_):
 
 
 @nb.core
+def psd_target(target_model, x, s, t):
+    """Their PSD off-diagonal target (linear clock): u = (s + t) / 2, D_1 = D_{s,u}(x), x' = flow map s -> u,
+    D_2 = D_{u,t}(x'), lambda D_1 + (1 - lambda) D_2. Call under no_grad."""
+    u = (s + t) / 2.0
+    cs, cu, ct = s.unsqueeze(-1), u.unsqueeze(-1), t.unsqueeze(-1)
+    D_su = target_model(x, s, u).exp()
+    X_su = (1 - cu + 1e-8) / (1 - cs + 1e-8) * x + (cu - cs) / (1 - cs + 1e-8) * D_su
+    D_ut = target_model(X_su, u, t).exp()
+    lam = (1 - ct) * (cu - cs) / ((1 - cu) * (ct - cs) + 1e-8)
+    return lam * D_su + (1 - lam) * D_ut
+
+
+def clip_renorm_probs(p, eps=1e-8):
+    """Their FMLMPlus._clip_renorm_probs: clamp at eps, renormalise each token's distribution to sum 1."""
+    p = p.clamp_min(eps)
+    return p / p.sum(dim=-1, keepdim=True).clamp_min(eps)
+
+
+def dD_dt(target_model, x, s, t, tangent, method="jvp", fd_eps=1e-3):
+    """(D_{s,t}(x), d/dt D_{s,t}(x) along `tangent` on the per-token t input), D = softmax probabilities.
+    jvp: forward-mode AD (torch.func.jvp) through the network, in the caller's autocast state.
+    fd: central difference (D(t + eps tan) - D(t - eps tan)) / (2 eps) in float32 with autocast off; the three calls
+    share one dropout mask (same RNG state), so that the difference is not dropout noise."""
+    if method == "jvp":
+        return torch.func.jvp(lambda tt: target_model(x, s, tt).exp(), (t,), (tangent,))
+    if method != "fd":
+        raise ValueError(method)
+    devices = [x.device] if x.device.type == "cuda" else []
+    seed = int(torch.randint(0, 2 ** 62, (1,)))
+    outs = []
+    for tt in (t, t + fd_eps * tangent, t - fd_eps * tangent):
+        with torch.random.fork_rng(devices=devices), \
+                torch.autocast(device_type=x.device.type, enabled=False):
+            torch.manual_seed(seed)
+            amp, target_model.amp = getattr(target_model, "amp", False), False
+            try:
+                outs.append(target_model(x.float(), s.float(), tt.float()).exp())
+            finally:
+                target_model.amp = amp
+    return outs[0], (outs[1] - outs[2]) / (2 * fd_eps)
+
+
+@nb.core
+def lagrangian_target(target_model, x, s, t, t_max=1.0, method="jvp"):
+    """EqFM Lagrangian off-diagonal target in their (s, t) parameterisation, linear clock c = tau, per token:
+    X = x + a (D_{s,t}(x) - x), a = (c_t - c_s) / (1 - c_s); the condition d/dt X_{s,t}(x) = v_t(X_{s,t}(x)) with
+    v_t(y) = (D_{t,t}(y) - y) / (1 - c_t) gives  D_{s,t}(x) = D_{t,t}(X) - a (1 - c_t) d/dt D_{s,t}(x),  so the target is
+    sg[ D_{t,t}(X) - a (1 - c_t) d/dt D_{s,t}(x) ], clamped and renormalised (it can go slightly negative).
+    Same network, train mode, under no_grad as their PSD target. Context tokens (s = t = t_max) stay unmoved (a = 0)
+    and get tangent 0. Not for tokens with t = 1 (degenerate there: the caller keeps PSD).
+    Returns (target probabilities, mean negative mass per active token before the clamp)."""
+    active = s < t_max - 1e-7
+    cs, ct = s.unsqueeze(-1), t.unsqueeze(-1)
+    D_st, dD = dD_dt(target_model, x, s, t, active.to(t.dtype), method)
+    D_st, dD = D_st.float(), dD.float()
+    X = (1 - ct + 1e-8) / (1 - cs + 1e-8) * x + (ct - cs) / (1 - cs + 1e-8) * D_st
+    D_tt = target_model(X, t, t).exp()
+    a = (ct - cs) / (1 - cs + 1e-8)
+    raw = D_tt - a * (1 - ct) * dD
+    neg = (raw.clamp(max=0).sum(-1).neg() * active).sum() / active.sum().clamp(min=1)
+    return clip_renorm_probs(raw), neg
+
+
+@nb.core
 def fmlm_plus_loss(model, target_model, x1, valid, accum_step, layout, gen, global_step, F_, V):
-    """Their FMLMPlus.loss (distillation_method = PSD, linear clock c = tau) and FMLMPlus._loss (sum over valid tokens
+    """Their FMLMPlus.loss (distillation_method = PSD, linear clock c = tau; fmlmplus.off_target = lagrangian swaps the
+    off-diagonal target for `lagrangian_target`, except on rows with t = 1) and FMLMPlus._loss (sum over valid tokens
     divided by the number of active tokens). `model` gets the gradient; `target_model` (same weights, no DDP wrapper,
     still in train mode as theirs: dropout on) builds the off-diagonal targets under no_grad.
     Returns (scalar loss, logs)."""
@@ -240,13 +305,23 @@ def fmlm_plus_loss(model, target_model, x1, valid, accum_step, layout, gen, glob
     if idx_off.numel() > 0:
         with torch.no_grad():
             x_od, s_od, t_od = x_s[idx_off], s[idx_off], t[idx_off]
-            u_od = (s_od + t_od) / 2.0
-            cs, cu, ct = s_od.unsqueeze(-1), u_od.unsqueeze(-1), t_od.unsqueeze(-1)
-            D_su = target_model(x_od, s_od, u_od).exp()
-            X_su = (1 - cu + 1e-8) / (1 - cs + 1e-8) * x_od + (cu - cs) / (1 - cs + 1e-8) * D_su
-            D_ut = target_model(X_su, u_od, t_od).exp()
-            lam = (1 - ct) * (cu - cs) / ((1 - cu) * (ct - cs) + 1e-8)
-            target = lam * D_su + (1 - lam) * D_ut
+            off_target = F_.get("off_target", "psd")
+            if off_target == "psd":
+                target = psd_target(target_model, x_od, s_od, t_od)
+            elif off_target == "lagrangian":
+                # rows with (1 - c_t) = 0 on a noisy token (the boundary rows s = 0, t = 1, and any t = 1) keep PSD
+                whole = torch.zeros(len(idx_off), dtype=torch.bool, device=x1.device)
+                whole[len(idx_off) - idx_bndry.numel():] = True
+                whole |= (active[idx_off] & (t_od >= 1.0 - 1e-7)).any(-1)
+                target = torch.empty_like(x_od)
+                if whole.any():
+                    target[whole] = psd_target(target_model, x_od[whole], s_od[whole], t_od[whole])
+                if (~whole).any():
+                    target[~whole], neg = lagrangian_target(target_model, x_od[~whole], s_od[~whole], t_od[~whole],
+                                                            F_["t_max"])
+                    logs["lag_neg_mass"] = neg.item()
+            else:
+                raise ValueError(off_target)
         off = -(target * log_D[idx_off]).sum(-1) * active[idx_off]
         loss[idx_off] = off
         logs["off"] = off.mean().item()

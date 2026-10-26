@@ -11,7 +11,9 @@ boundary rows, $l \notin C$: $s^l = 0$, $t^l = 1$   // boundary rows are off-dia
 $x_0 \sim \mathcal{N}(0, I)$, $x^l = (1 - s^l) x_0^l + s^l x_1^l$   // linear clock $c(\tau) = \tau$
 $\log \hat D = \log \hat D_{s,t}(x)$   // network in train mode (dropout `model.dropout`)
 diagonal rows: $\ell^l = -x_1^l \cdot \log \hat D^l$
-off-diagonal rows, no gradient, same network in train mode: $u = \frac{s + t}{2}$, $D_1 = \hat D_{s,u}(x)$, $x' = \frac{1 - u}{1 - s} x + \frac{u - s}{1 - s} D_1$, $D_2 = \hat D_{u,t}(x')$, $\lambda = \frac{(1 - t)(u - s)}{(1 - u)(t - s)}$, $\bar\delta = \lambda D_1 + (1 - \lambda) D_2$
+off-diagonal rows, no gradient, same network in train mode, target by `fmlmplus.off_target`:
+    psd: $u = \frac{s + t}{2}$, $D_1 = \hat D_{s,u}(x)$, $x' = \frac{1 - u}{1 - s} x + \frac{u - s}{1 - s} D_1$, $D_2 = \hat D_{u,t}(x')$, $\lambda = \frac{(1 - t)(u - s)}{(1 - u)(t - s)}$, $\bar\delta = \lambda D_1 + (1 - \lambda) D_2$
+    lagrangian (rows with $t^l < 1$ on their noisy positions; rows with $t^l = 1$, the boundary rows among them, keep psd): $a = \frac{t - s}{1 - s}$, $D = \hat D_{s,t}(x)$, $\dot D = \partial_t \hat D_{s,t}(x)$ (forward-mode derivative in the per-position $t^l$, $l \notin C$; $t^l$ held on $C$), $x' = x + a (D - x)$, $\bar\delta = \mathrm{renorm}(\max(\hat D_{t,t}(x') - a (1 - t) \dot D, 10^{-8}))$   // from $\partial_t X_{s,t}(x) = \frac{\hat D_{t,t}(X) - X}{1 - t}$ with $X_{s,t}(x) = x + a (\hat D_{s,t}(x) - x)$; the clamp is needed because the difference can go below 0
 off-diagonal rows: $\ell^l = -\bar\delta^l \cdot \log \hat D^l$
 $\ell^l = 0$ for $l \in C$
 $L(\theta) = \frac{\sum_{i,l} m_i^l \ell_i^l}{\#\{(i,l) : m_i^l = 1, \ell_i^l > 0\}}$ per micro-batch, averaged over the `train.grad_accum` micro-batches and the processes

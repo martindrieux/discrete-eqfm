@@ -218,6 +218,7 @@
       "fmlmplus.boundary_prob": "$b$ in the boundary share $\\frac{1-\\rho}{b}$ of the rows",
       "fmlmplus.p_distill": "share of rows distilled from a frozen masked-diffusion teacher (0: none, as in their TinyStories recipe)",
       "fmlmplus.distillation_method": "off-diagonal target: PSD, $\\bar\\delta = \\lambda \\hat D_{s,u}(x) + (1-\\lambda)\\hat D_{u,t}(x')$, $u = \\frac{s+t}{2}$",
+      "fmlmplus.off_target": "off-diagonal target: psd, their $\\bar\\delta = \\lambda \\hat D_{s,u}(x) + (1-\\lambda)\\hat D_{u,t}(x')$; lagrangian, $\\bar\\delta = \\mathrm{renorm}(\\max(\\hat D_{t,t}(x') - a (1 - t)\\, \\partial_t \\hat D_{s,t}(x), 10^{-8}))$ with $a = \\frac{t-s}{1-s}$, $x' = x + a(\\hat D_{s,t}(x) - x)$ (psd kept on rows with $t = 1$)",
       "fmlmplus.antithetic": "if true, the times and $f$ are stratified over the global batch: $a_i = \\frac{i + U_i}{G}$, permuted",
       "fmlmplus.t_min": "smallest time $s$",
       "fmlmplus.t_max": "largest time $t$; clean positions sit at $t_{\\max}$",

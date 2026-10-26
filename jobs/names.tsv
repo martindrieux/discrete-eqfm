@@ -236,3 +236,5 @@ TS_joint_selfcond	tinystories-fmlm-plus	One model from data, Lagrangian target, 
 TS_joint_selfcond_otherview	tinystories-fmlm-plus	One model from data, Lagrangian target, self-conditioning on a draft from another noisy view
 TS_joint_lagrangian_seed1	tinystories-fmlm-plus	One model from data, no teacher, Lagrangian target (as FMLM+ trains)
 TS_fmlmplus_port	tinystories-fmlm-plus	FMLM+ recipe, ported
+TS_fmlmplus_port_seed1	tinystories-fmlm-plus	FMLM+ recipe, ported
+TS_fmlmplus_lagrangian	tinystories-fmlm-plus	FMLM+ recipe, Lagrangian target
