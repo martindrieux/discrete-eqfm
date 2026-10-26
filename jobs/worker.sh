@@ -52,12 +52,13 @@ slot() {   # slot <index> <comma-separated gpu ids>
       if [ $rc = 0 ] && [ ! -f runs/$picked/eval.json ]; then   # bounded by the walltime: an unfinished evaluation is redone
         ck=$DEQ_ROOT/runs/$picked/last.pt      # a run with a held-out loss is evaluated at its best checkpoint
         [ -f $DEQ_ROOT/runs/$picked/best.pt ] && ck=$DEQ_ROOT/runs/$picked/best.pt
-        timeout $(( END - $(date +%s) - 150 ))s $PY -u scripts/eval_lm.py $ck out=runs/$picked/eval.tmp.json
+        ev=scripts/eval_lm.py; [ $script = train_fmlmplus.py ] && ev=scripts/eval_fmlmplus.py   # FMLM+ port: its own sampler (4 x 8 at 0.999)
+        timeout $(( END - $(date +%s) - 150 ))s $PY -u $ev $ck out=runs/$picked/eval.tmp.json
         rc=$?; [ $rc = 124 ] && rc=3; [ $rc != 0 ] && [ $rc != 3 ] && rc=4
         [ $rc = 0 ] && mv runs/$picked/eval.tmp.json runs/$picked/eval.json
       fi
       ck=$DEQ_ROOT/runs/$picked/last.pt; [ -f $DEQ_ROOT/runs/$picked/best.pt ] && ck=$DEQ_ROOT/runs/$picked/best.pt
-      if [ $rc = 0 ] && [ $script != train_field.py ] && [ ! -f runs/$picked/eval_refine.json ]; then   # commit-and-renoise sampler of DBTM
+      if [ $rc = 0 ] && [ $script != train_field.py ] && [ $script != train_fmlmplus.py ] && [ ! -f runs/$picked/eval_refine.json ]; then   # commit-and-renoise sampler of DBTM
         timeout $(( END - $(date +%s) - 150 ))s $PY -u scripts/eval_lm.py $ck out=runs/$picked/eval_refine.tmp.json sampler=refine threshold=0.9
         rc=$?; [ $rc = 124 ] && rc=3; [ $rc != 0 ] && [ $rc != 3 ] && rc=4
         [ $rc = 0 ] && mv runs/$picked/eval_refine.tmp.json runs/$picked/eval_refine.json
@@ -73,7 +74,15 @@ slot() {   # slot <index> <comma-separated gpu ids>
     wait $pid; local rc=$?
     # kept checkpoints not evaluated yet (a denoiser gets a short Euler evaluation), within the time that is left
     ( [ $script = train_field.py ] && export EVAL_ARGS='eval.steps=[32,256]'
+      if [ $script = train_fmlmplus.py ]; then      # FMLM+ port: kept checkpoints with its own sampler
+        for ck in $(ls $DEQ_ROOT/runs/$picked/step_*.pt 2>/dev/null); do
+          st=$((10#$(basename $ck .pt | cut -d_ -f2))); o=runs/$picked/eval_step$st
+          [ -f $o.json ] && continue; [ $(( END - $(date +%s) )) -lt 360 ] && break
+          CUDA_VISIBLE_DEVICES=${gpus%%,*} timeout $(( END - $(date +%s) - 120 ))s $PY -u scripts/eval_fmlmplus.py $ck out=$o.tmp.json && mv $o.tmp.json $o.json || break
+        done
+      else
       CUDA_VISIBLE_DEVICES=${gpus%%,*} bash jobs/eval_snap.sh $picked all $(( END - $(date +%s) - 120 ))
+      fi
       # runs of the commit-state study: the samplers with commits, on the best checkpoint
       [ $rc = 0 ] && [[ $picked == W2[DEF]_* ]] && CUDA_VISIBLE_DEVICES=${gpus%%,*} timeout $(( END - $(date +%s) - 120 ))s bash jobs/eval_extra.sh $picked
       ) >> runs/$picked/train.log 2>&1 &

@@ -1,0 +1,35 @@
+== Training step (their recipe for TinyStories, ported in fmlmplus/train.py)
+input: rows $y$ of $L$ = `data.seq_len` tokens with valid mask $m^l \in \{0,1\}$ (story and its two end tokens), global batch $G$ = `train.batch_size` x processes x `train.grad_accum`, softmax network $\hat D_{s,t}(x)$ told per-position times $s^l, t^l$
+over the global batch, stratified: $a_i = \frac{i + U_i}{G}$, $U_i \sim \mathcal{U}[0,1]$, randomly permuted; three such draws give $s_n$, $d_n$, $f$ per row   // if `fmlmplus.antithetic`
+times by `fmlmplus.time_sampling`:
+    uniform_diff: $s = s_n (1 - d_n)$, $t = s + d_n$
+    uniform: $s = \min(s_n, d_n)$, $t = \max(s_n, d_n)$
+clean context by `fmlmplus.sample_clean`: uniform: $C = \{l : b^l < f\}$, $b^l \sim \mathcal{U}[0,1]$; none: $C = \emptyset$; on $C$: $s^l = t^l = 1$
+split the $G$ rows: $\lfloor G \rho \rfloor$ diagonal, $\rho$ = `fmlmplus.diagonal_fraction`; $\lfloor G (\rho + \beta) \rfloor - \lfloor G \rho \rfloor$ boundary, $\beta = \frac{1 - \rho}{b}$, $b$ = `fmlmplus.boundary_prob` (if `fmlmplus.add_boundary`); the rest off-diagonal
+diagonal rows, $l \notin C$: $s^l = t^l = d_n$   // uniform: $s^l = t^l = s/t$
+boundary rows, $l \notin C$: $s^l = 0$, $t^l = 1$   // boundary rows are off-diagonal rows with this jump
+$x_0 \sim \mathcal{N}(0, I)$, $x^l = (1 - s^l) x_0^l + s^l x_1^l$   // linear clock $c(\tau) = \tau$
+$\log \hat D = \log \hat D_{s,t}(x)$   // network in train mode (dropout `model.dropout`)
+diagonal rows: $\ell^l = -x_1^l \cdot \log \hat D^l$
+off-diagonal rows, no gradient, same network in train mode: $u = \frac{s + t}{2}$, $D_1 = \hat D_{s,u}(x)$, $x' = \frac{1 - u}{1 - s} x + \frac{u - s}{1 - s} D_1$, $D_2 = \hat D_{u,t}(x')$, $\lambda = \frac{(1 - t)(u - s)}{(1 - u)(t - s)}$, $\bar\delta = \lambda D_1 + (1 - \lambda) D_2$
+off-diagonal rows: $\ell^l = -\bar\delta^l \cdot \log \hat D^l$
+$\ell^l = 0$ for $l \in C$
+$L(\theta) = \frac{\sum_{i,l} m_i^l \ell_i^l}{\#\{(i,l) : m_i^l = 1, \ell_i^l > 0\}}$ per micro-batch, averaged over the `train.grad_accum` micro-batches and the processes
+AdamW, $\eta_k = \eta \min(1, k / W)$ with $\eta$ = `train.lr`, $W$ = `train.warmup`, betas `train.betas`, gradient norm clipped at `train.grad_clip`, bf16 autocast
+$\bar\theta \leftarrow \bar\theta - (1 - \mu_k)(\bar\theta - \theta)$, $\mu_k = \min(\mu, \frac{1 + k}{10 + k})$, $\mu$ = `train.ema`
+
+== Posterior refinement sampler ($R$ rounds of $N$ flow steps, $R N$ network evaluations)
+input: threshold $p$, $R$, $N$, averaged weights $\bar\theta$, dropout off
+$x \sim \mathcal{N}(0, I)$, committed set $A = \emptyset$
+for $r = 0, \dots, R - 1$:
+    positions $l \in A$ get $s^l = t^l = 1$; for $l \notin A$: $z = x$, for $k = 0, \dots, N - 1$: $D = \hat D_{k/N, (k+1)/N}(z)$, $z \leftarrow \frac{1 - (k+1)/N}{1 - k/N} z + \frac{1/N}{1 - k/N} D$ (not after the last $k$)
+    $\hat y^l = \arg\max_v D^l_v$, $q^l = \max_v D^l_v$ for $l \notin A$; $\hat y^l$ = committed token for $l \in A$
+    commit $\{l \notin A : q^l \ge p\}$ and the $\lceil |A^c| / (R - r) \rceil$ positions of $A^c$ with the largest $q^l$   // uniform budget
+    if $r < R - 1$: $x^l = $ one-hot $\hat y^l$ on $A$, fresh $x^l \sim \mathcal{N}(0, I)$ on $A^c$
+return $\hat y$
+
+== Block sampler (their plain sampler, one block of $L$ positions, $N$ jumps)
+$z \sim \mathcal{N}(0, I)$
+for $k = 0, \dots, N - 1$:
+    $D = \hat D_{k/N, (k+1)/N}(z)$; $z \leftarrow \frac{1 - (k+1)/N}{1 - k/N} z + \frac{1/N}{1 - k/N} D$, the last step $z = $ one-hot $\arg\max D$
+return $\arg\max_v z_v$

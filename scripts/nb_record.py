@@ -47,6 +47,10 @@ def flat(d, prefix=""):
 
 
 def formula(kind):
+    if kind == "fmlm-plus":
+        return (r"$\hat D_{s,t}$: diagonal share \cfg{fmlmplus.diagonal_fraction}, boundary share $(1 - \rho)/b$ with "
+                r"$b$ = \cfg{fmlmplus.boundary_prob}, off-diagonal target \cfg{fmlmplus.distillation_method}, "
+                r"times by \cfg{fmlmplus.time_sampling}, \cfg{train.steps} steps")
     if kind == "denoiser":
         return (r"$\hat D$ with inputs \cfg{model.cond}, $t$ by \cfg{loss.diag_time}, "
                 r"\cfg{model.depth} blocks of width \cfg{model.dim}, \cfg{train.steps} steps")
@@ -72,6 +76,14 @@ def record(name, names, stopped=False):
         kind = "sample-distillation"
     else:
       kind = "dbtm" if "dbtm" in name else ("denoiser" if "denoiser" in name or name.endswith("_flm") else kind)
+    core = None
+    if "fmlmplus.diagonal_fraction" in cfg:       # the port of FMLM+ (fmlmplus/): its own loss and samplers
+        kind = "fmlm-plus"
+        from fmlmplus.sample import sample_block_diffusion, sample_refinement
+        from fmlmplus.train import fmlm_plus_loss, sample_st
+        core = [sample_st, fmlm_plus_loss, sample_refinement, sample_block_diffusion]
+    elif "fmlmplus.train" in sys.modules:         # recorded in the same call as an FMLM+ run: leave its functions out
+        core = [f for f in nb._CORE if not f.__module__.startswith("fmlmplus")]
     for k in ("loss.teacher", "train.init", "data.path", "out_dir", "ckpt_dir"):      # keep paths short
         if isinstance(cfg.get(k), str):
             cfg[k] = cfg[k].replace("/data/user_data/mdrieux/deqfm/", "")
@@ -85,7 +97,7 @@ def record(name, names, stopped=False):
         title = (title + ": collapsed at " + ", ".join(str(k) for k in collapsed) + " step" + ("s" if collapsed != [1] else ""))[:100]
     titles = json.load(open("jobs/titles.json"))      # name -> [title, formula]
     run = nb.start(subproject=sub, title=title, formula=titles.get(name, [title, formula(kind)])[1], algo=kind, config=cfg,
-                   question=QUESTIONS[sub])
+                   question=QUESTIONS[sub], core_functions=core)
     last = 0
     for line in open(f"{d}/log.jsonl"):
         r = json.loads(line)
@@ -101,6 +113,14 @@ def record(name, names, stopped=False):
                   else "_keepnoise" if "keepnoise" in tag                                 # same, noise kept between rounds
                   else "_denoiser" if "denoiser" in tag else "")                          # Euler steps of the denoiser alone
         metrics = {}
+        if e.get("fmlm_plus"):      # scripts/eval_fmlmplus.py: keyed by evaluations; named by rounds x flow steps
+            for k, m in e["steps"].items():
+                tag_ = f"{m['rounds']}x{m['flow_steps']}" if e.get("sampler") == "refine" else f"{m['flow_steps']}_block"
+                if m["entropy"] >= COLLAPSE_ENTROPY:
+                    metrics[f"gen_ppl_{tag_}"] = m["gen_ppl"]
+                metrics[f"entropy_{tag_}"] = m["entropy"]
+            run.log(step=e.get("train_step") or last, **metrics)
+            continue
         for k, m in e["steps"].items():
             if suffix and k == "1":     # one step has no churn: same number as the deterministic sampler
                 continue

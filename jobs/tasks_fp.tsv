@@ -1,0 +1,1 @@
+TS_fmlmplus_port	-	train_fmlmplus.py	train.batch_size=64 train.grad_accum=$((8 / GPT)) train.steps=100000 train.save_every=2500 train.keep_every=20000 seed=0

@@ -234,3 +234,5 @@ TS_joint_semigroup	tinystories-fmlm-plus	One model from data, no teacher, semigr
 TS_joint_lagrangian_beta999	tinystories-fmlm-plus	One model from data, Lagrangian target, Adam β₂ = 0.999 as in FMLM+
 TS_joint_selfcond	tinystories-fmlm-plus	One model from data, Lagrangian target, self-conditioning on its own draft
 TS_joint_selfcond_otherview	tinystories-fmlm-plus	One model from data, Lagrangian target, self-conditioning on a draft from another noisy view
+TS_joint_lagrangian_seed1	tinystories-fmlm-plus	One model from data, no teacher, Lagrangian target (as FMLM+ trains)
+TS_fmlmplus_port	tinystories-fmlm-plus	FMLM+ recipe, ported

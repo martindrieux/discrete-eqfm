@@ -902,5 +902,9 @@
  "TS_eqfm_plain": [
   "EqFM flow map, no clean positions in its states",
   "$L_{diag} + L_{off}$, $\\bar\\delta$ by \\cfg{loss.off_diagonal} (at $\\kappa = 1$: \\cfg{loss.whole_jump_target}), same teacher; every position at the common time $t$. Network told the duration only."
+ ],
+ "TS_fmlmplus_port": [
+  "FMLM+ recipe, ported",
+  "$\\hat D_{s,t}$ from data, no teacher: diagonal share \\cfg{fmlmplus.diagonal_fraction}, boundary $b$ = \\cfg{fmlmplus.boundary_prob}, target \\cfg{fmlmplus.distillation_method} with $u = \\frac{s+t}{2}$, clean context \\cfg{fmlmplus.sample_clean}, \\cfg{train.steps} steps"
  ]
 }
