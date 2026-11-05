@@ -1,0 +1,260 @@
+\documentclass[10pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,booktabs,multirow,xcolor,enumitem}
+\usepackage[hidelinks]{hyperref}
+\setlist{nosep,leftmargin=1.2em}
+\newcommand{\CE}{\mathrm{CE}}
+\newcommand{\sg}{\mathrm{sg}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\ent}[1]{{\scriptsize\color{gray}#1}}
+
+\title{Equilibrium Flow Maps for Text}
+\author{Martin Drieux}
+\date{4 November 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We carry equilibrium flow maps (EqFM) from images to discrete tokens and compare them with the current few-step text generators: Flow Map Language Models (FMLM), their successor FMLM+ (posterior refinement), and Discrete Beckmann Transport Models (DBTM).
+On LM1B, a flow map told only the \emph{duration} of its jump matches or beats the time-conditioned FMLM at 1 to 8 network evaluations. Trained on states where some tokens are already known, it reaches the level of DBTM's best model.
+On TinyStories our own recipes stayed behind FMLM+. We then ported the FMLM+ training code, which reproduces their numbers (18.2 against their 17.5 at their headline setting). Replacing its flow-map target with the EqFM Lagrangian target lowers generative perplexity to 13.4 at that setting, with entropy 3.97 $\to$ 3.90. This is one seed per arm, and the second seed of the baseline is running.
+\end{abstract}
+
+%=====================================================================
+\section{Formulation}
+
+\paragraph{Tokens as points.}
+A sequence of $L$ tokens from a vocabulary of size $V$ is a one-hot matrix $x_1\in\R^{L\times V}$. Noise is $x_0\sim\mathcal N(0,I)$ of the same shape. The interpolant is
+\[
+  I_t=(1-t)\,x_0+t\,x_1,\qquad t\in[0,1]\quad(\text{noise at }0,\ \text{data at }1).
+\]
+The denoiser $D(x)=\E[x_1\mid I_t=x]$ has one probability vector per row. It is learned by a network with a softmax per position, trained with cross-entropy $\CE(q,p)=-\frac1L\sum_l q^l\cdot\log p^l$.
+
+\paragraph{Probability-flow ODE and its autonomous form.}
+The interpolant's ODE is $\dot x=(D(x)-x)/(1-t)$. Set $\sigma=-\log(1-t)$. Then
+\[
+  \frac{dx}{d\sigma}=D(x)-x,
+\]
+whose right-hand side does not depend on time. This is the equilibrium structure. It holds because the time can be read off the state: $\E\lVert I_t^l\rVert^2=(1-t)^2V+t^2$ per position, and with $LV\approx 4\cdot10^6$ coordinates the norm of the whole state determines $t$ almost exactly.
+
+\paragraph{Flow maps.}
+The flow map $X_{s,t}$ moves a state from time $s$ to time $t\ge s$ along the ODE. Both families below use the same parametrisation, with a softmax network $\hat D$:
+\[
+  X_{s,t}(x)=x+\kappa\,\big(\hat D(x)-x\big),\qquad \kappa=\frac{t-s}{1-s}\in[0,1].
+\]
+$\kappa$ is the fraction of the remaining way to the data; $\kappa=1$ jumps straight to the data.
+\begin{itemize}
+  \item \textbf{FMLM / FMLM+}: the network is told both times, $\hat D=\hat D_{s,t}(x)$.
+  \item \textbf{EqFM}: the network is told only the duration, $\hat D=f_\theta(x,\kappa)$. It reads its position on the path from the state. At $\kappa=0$, $f_\theta(\cdot,0)$ is the denoiser.
+\end{itemize}
+
+\paragraph{Self-consistency targets.}
+The true flow map satisfies two identities. Each gives a target for the off-diagonal ($\kappa>0$) outputs, always used under a stop-gradient $\sg$:
+\begin{align*}
+  \text{Semigroup:}\quad & \hat D_{s,t}(x)=\lambda\,\hat D_{s,u}(x)+(1-\lambda)\,\hat D_{u,t}\big(X_{s,u}(x)\big),\quad
+     u=\tfrac{s+t}{2},\ \lambda=\tfrac{(1-t)(u-s)}{(1-u)(t-s)};\\
+  \text{Lagrangian:}\quad & \hat D_{s,t}(x)=\hat D_{t,t}\big(X_{s,t}(x)\big)-\kappa\,(1-t)\,\partial_t\hat D_{s,t}(x).
+\end{align*}
+The Lagrangian identity comes from differentiating $X_{s,t}$ in its end time and using $\partial_tX_{s,t}=(D(X_{s,t})-X_{s,t})/(1-t)$. It costs one extra network call and one forward-mode derivative. In duration form it reads $f(x,\kappa)=\bar D(\Phi_\kappa(x))-\kappa(1-\kappa)\,\partial_\kappa f(x,\kappa)$ with $\Phi_\kappa(x)=(1-\kappa)x+\kappa f(x,\kappa)$. Because the difference can be slightly negative, the target is clipped at $10^{-8}$ and renormalised.
+
+\paragraph{Loss.}
+One loss with a diagonal (denoiser) term and an off-diagonal (jump) term:
+\[
+  \mathcal L(\theta)=\E\,\CE\big(x_1,\ \hat D_{t,t}(I_t)\big)+\E\,\CE\big(\sg[\text{target}],\ \hat D_{s,t}(I_s)\big).
+\]
+\begin{itemize}
+  \item When \emph{distilling}, $x_1$ in the first term and $\hat D_{t,t}$ inside the targets are replaced by a frozen teacher denoiser $\bar D$.
+  \item When training \emph{from data}, one model plays both roles and there is no teacher.
+\end{itemize}
+
+\paragraph{Clean positions.}
+Commit-and-renoise samplers (below) feed the network states in which some rows are exact one-hot tokens and the others are noisy. These states never occur on the interpolant path. We train on them directly.
+\begin{itemize}
+  \item \textbf{Sampling the known set:} draw $f\sim\mathcal U[0,1]$ and $C=\{l:b_l<f\}$ with $b_l\sim\mathcal U[0,1]$, then set $x^l=x_1^l$ for $l\in C$.
+  \item \textbf{Inside the targets:} rows in $C$ do not move.
+  \item \textbf{In the loss:} only rows $l\notin C$ are counted.
+\end{itemize}
+FMLM+ does the same with per-position times ($s^l=t^l=1$ on $C$). A time-free EqFM network needs no extra input, because a clean row has norm 1 and a noisy row does not.
+
+\paragraph{Samplers.}
+Cost is counted in network evaluations (NFE).
+\begin{itemize}
+  \item \textbf{Jumps} ($K$ NFE): $K$ flow-map jumps from noise to data. With \emph{churn} $g$, a fraction $g$ of the remaining noise is replaced by fresh noise after each jump (FMLM's sampler).
+  \item \textbf{Commit and renoise / posterior refinement} ($R\times N$ NFE): $R$ rounds, each made of $N$ flow-map jumps from noise to data.
+    \begin{itemize}
+      \item After each round, every position with confidence $\max_v\hat D^l_v\ge 0.999$ is committed, plus the most confident others, up to a budget of $\lceil(\text{free positions})/(\text{rounds left})\rceil$.
+      \item The free positions restart from fresh noise.
+      \item This is DBTM's sampler for $N=1$, and FMLM+'s sampler; FMLM+'s headline setting is $4\times8$.
+    \end{itemize}
+  \item \textbf{Variants:} \emph{noise scale} $a$ draws all noise from $\mathcal N(0,a^2I)$. \emph{Partial renoise} restarts free rows between noise and the current guess instead of from pure noise.
+\end{itemize}
+
+\paragraph{Evaluation.}
+\begin{itemize}
+  \item \textbf{Generative perplexity} (lower is better): perplexity of 1024 samples of 128 tokens under GPT-2 Large.
+  \item \textbf{Entropy} of the token histogram inside a sample, in nats. It detects repetitive text, which scores well on perplexity.
+  \item \textbf{Real text:} LM1B 52.7 at entropy 4.31; TinyStories 8.0 at entropy 4.00.
+  \item \textbf{Comparability:} perplexities are comparable only at similar entropy. Tables give perplexity with \ent{entropy} beside it.
+  \item \textbf{Evaluator:} our code for this metric is line-for-line the same as FMLM+'s.
+  \item \textbf{Provenance:} rows marked ``paper'' are copied from the papers; all others are measured by us.
+\end{itemize}
+
+%=====================================================================
+\section{LM1B: few-step generation against FMLM and DBTM}
+
+All models have the FLM/FMLM size (12 layers, width 768).
+\begin{itemize}
+  \item \textbf{FMLM:} the authors' checkpoint, evaluated by us. Our evaluation agrees with the paper within 3 points.
+  \item \textbf{EqFM:} distilled from the authors' FLM denoiser, with its time input removed and fine-tuned for 20k steps.
+  \item \textbf{EqFM, clean positions:} the EqFM map fine-tuned 10k more steps on clean-position states, with a teacher denoiser trained the same way.
+\end{itemize}
+
+\begin{table}[h]\centering\footnotesize\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{llcccc}
+\toprule
+Model & Sampler & 1 NFE & 2 NFE & 4 NFE & 8 NFE\\
+\midrule
+FMLM & jumps, churn 0.8 & 116.6 \ent{4.15} & 107.9 \ent{4.19} & 97.9 \ent{4.19} & 86.7 \ent{4.20}\\
+FMLM & commit and renoise, $a{=}0.5$ & 164.8 \ent{4.16} & 165.1 \ent{4.14} & 142.8 \ent{4.04} & 122.2 \ent{3.94}\\
+DBTM (paper) & commit and renoise & 201.2 \ent{4.03} & 167.1 \ent{4.19} & 120.0 \ent{4.20} & --\\
+DBTM + refinement in the loop (paper) & commit and renoise & 85.5 \ent{3.92} & 81.0 \ent{4.05} & 73.5 \ent{4.04} & 60.9 \ent{n/a}\\
+\midrule
+EqFM (2 seeds) & jumps, churn 1.0, $a{=}0.5$ & 94--95 \ent{3.77} & 99--102 \ent{4.07} & 85--88 \ent{4.06} & 71--72 \ent{4.00}\\
+EqFM & commit and renoise, $a{=}0.5$ & 88.8 \ent{3.92} & 93.9 \ent{4.04} & 98.1 \ent{4.04} & 91.0 \ent{3.97}\\
+EqFM, clean positions & commit and renoise, $a{=}0.5$ & 89.8 \ent{3.78} & 81.6 \ent{3.92} & 68.8 \ent{3.96} & 62.0 \ent{3.96}\\
+\bottomrule
+\end{tabular}
+\caption{LM1B, generative perplexity \ent{entropy}. Real text: 52.7 \ent{4.31}. At 1 NFE the EqFM jump row uses a single whole jump from noise of scale 1.}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{Against FMLM:} the duration-only EqFM map beats it at every budget (71--72 against 86.7 at 8 NFE), at entropy lower by 0.1--0.2.
+  \item \textbf{Against DBTM:} with clean-position training and DBTM's sampler it reaches the level of DBTM's best model (68.8 against 73.5 at 4 NFE, 62.0 against 60.9 at 8).
+    \begin{itemize}
+      \item Without clean positions the same sampler gives 98.1 and 91.0.
+      \item The sampler alone is not the cause: on FMLM it is worse than FMLM's own sampler.
+    \end{itemize}
+  \item \textbf{Letting confident positions finish first:} each position advances on the decoding-error clock at speed $1+\beta\cdot$(its confidence). On a weaker map this gains about 12 points over plain jumps at equal entropy, without retraining (8 NFE: 109.4 $\to$ 97.1; 16 NFE: 99.9 $\to$ 87.3). Training the map on unequal per-position durations did not help.
+\end{itemize}
+
+%=====================================================================
+\section{TinyStories: the FMLM+ benchmark}
+
+\paragraph{Setup (FMLM+'s).}
+\begin{itemize}
+  \item GPT-2 tokens, one story per row, length 128.
+  \item DiT with 8 blocks, width 512, dropout 0.1.
+  \item One model trained from data for 100k steps at batch 512: half of the rows on the diagonal loss, half on the off-diagonal loss, with clean positions and boundary rows $(s,t)=(0,1)$.
+  \item FMLM+'s off-diagonal target is the semigroup target above.
+\end{itemize}
+
+\subsection{Our recipes were behind}
+Our first attempts kept our LM1B choices:
+\begin{itemize}
+  \item a time-free network told only the duration;
+  \item an exponential clock;
+  \item our own time sampling and targets;
+  \item EqFM either distilled from a denoiser trained with clean positions, or trained from data as FMLM+ does.
+\end{itemize}
+Best result at 32 NFE: 11.8 \ent{3.66} with 32 rounds of one whole jump and partial renoise. The plain sampler gave 14.1 \ent{3.66}.
+
+At FMLM+'s own $4\times8$ setting our best map scores 24.0 \ent{3.93}, against their 17.5 \ent{3.96}. Single changes to our from-data recipe, judged against two seeds of its baseline at the same step, gave nothing beyond seed spread:
+\begin{itemize}
+  \item semigroup instead of Lagrangian target;
+  \item Adam $\beta_2=0.999$;
+  \item self-conditioning.
+\end{itemize}
+
+\subsection{Porting FMLM+ reproduces it}
+We ported FMLM+'s public training code (Apache-2.0) into our code base, with its model, time sampling, targets and sampler.
+\begin{itemize}
+  \item Deviations: plain PyTorch attention instead of flash-attention, and micro-batch 64 with gradient accumulation (same global batch).
+  \item Each port run is one seed, scored with the same evaluator as above.
+  \item Table~\ref{tab:ts} reports four sampler layouts. Paper numbers at 8 and 32 NFE are from their NFE sweep; their layout there is not stated, and they match our one-jump-per-round runs.
+\end{itemize}
+
+\subsection{EqFM's Lagrangian target on the FMLM+ recipe}
+The one change is the off-diagonal target, which becomes the Lagrangian target of Section~1. Everything else is FMLM+'s recipe, including the time-conditioned network, so this arm tests the EqFM \emph{target}, not the time-free network.
+\begin{itemize}
+  \item Rows with $t=1$, the boundary rows among them, keep the semigroup target, where the Lagrangian formula degenerates.
+  \item Training is $1.6\times$ slower per step.
+  \item The negative mass clipped from the target is 0.6\% per token early in training and 2.6\% at the end.
+\end{itemize}
+
+\begin{table}[h]\centering\footnotesize\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{lcccc}
+\toprule
+Model & $4\times8$ (32 NFE) & $2\times4$ (8 NFE) & $8\times1$ (8 NFE) & $32\times1$ (32 NFE)\\
+\midrule
+FMLM+ (paper) & 17.5 \ent{3.96} & -- & 11.6 \ent{3.86} & 7.4 \ent{3.83}\\
+FMLM+ recipe, ported & 18.2 \ent{3.97} & 30.4 \ent{4.02} & 11.7 \ent{3.87} & 7.7 \ent{3.82}\\
+FMLM+ recipe, Lagrangian target & \textbf{13.4} \ent{3.90} & \textbf{17.6} \ent{3.87} & \textbf{8.7} \ent{3.73} & \textbf{6.7} \ent{3.74}\\
+\midrule
+Our best earlier EqFM (distilled, clean positions) & 24.0 \ent{3.93} & -- & 19.9 \ent{3.77} & 14.1 \ent{3.66}\\
+\bottomrule
+\end{tabular}
+\caption{TinyStories, generative perplexity \ent{entropy}; $R\times N$ = rounds $\times$ jumps per round. Real text: 8.0 \ent{4.00}. Port rows: $4\times8$ at 100k steps, other layouts at 80k (the 100k evaluations are queued).}
+\label{tab:ts}
+\end{table}
+
+\begin{table}[h]\centering\footnotesize\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{rcccc}
+\toprule
+& \multicolumn{2}{c}{$4\times8$ (32 NFE)} & \multicolumn{2}{c}{$8\times1$ (8 NFE)}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Step & FMLM+ recipe & + Lagrangian target & FMLM+ recipe & + Lagrangian target\\
+\midrule
+20k & 23.2 \ent{3.92} & 23.4 \ent{3.41} & 15.0 \ent{3.80} & 16.2 \ent{3.27}\\
+40k & 19.4 \ent{3.93} & 17.3 \ent{3.61} & 13.3 \ent{3.83} & 12.3 \ent{3.49}\\
+60k & 18.3 \ent{3.94} & 13.7 \ent{3.82} & 12.1 \ent{3.85} & 9.0 \ent{3.67}\\
+80k & 18.4 \ent{3.96} & 13.0 \ent{3.87} & 11.7 \ent{3.87} & 8.7 \ent{3.73}\\
+100k & 18.2 \ent{3.97} & 13.4 \ent{3.90} & & \\
+\bottomrule
+\end{tabular}
+\caption{The same two runs at matched training steps.}
+\end{table}
+
+\paragraph{Reading.}
+\begin{itemize}
+  \item \textbf{The port reproduces FMLM+} within about 4\% at every layout the paper reports. Two independent evaluations of the same checkpoint differ by about 0.2.
+  \item \textbf{The gap to FMLM+ was the training recipe.} Same model size and data, same evaluator, same sampler: our earlier maps were 1.3--2$\times$ worse. We have not yet isolated which of FMLM+'s choices matter. Candidates:
+    \begin{itemize}
+      \item per-position time inputs;
+      \item the linear clock;
+      \item the time sampling $s=U_1(1-U_2)$, $t=s+U_2$;
+      \item boundary rows;
+      \item dropout and weight averaging.
+    \end{itemize}
+  \item \textbf{The Lagrangian target lowers perplexity} at every layout once past 40k steps: 18.2 $\to$ 13.4 at $4\times8$, 11.7 $\to$ 8.7 at $8\times1$.
+    \begin{itemize}
+      \item \textbf{Caveat 1, entropy:} it also lowers entropy, by 0.07 to 0.15. Its entropy starts very low (3.3--3.4 at 20k) and rises through training. Part of the perplexity gain may therefore come from less varied text; an equal-entropy comparison is still to do.
+      \item \textbf{Caveat 2, seeds:} one seed per arm. Earlier TinyStories models varied by 0--11\% between seeds at 32 NFE. The 27\% gain at $4\times8$ is larger than that, but the second seed of the baseline is training now.
+    \end{itemize}
+\end{itemize}
+
+%=====================================================================
+\section{What did not work}
+\begin{itemize}
+  \item \textbf{Pure EqFM from data, without a teacher:} it collapses on most seeds (WikiText-2) unless training is split in two stages (denoiser first, then distillation). On TinyStories, training from data with clean positions was stable.
+  \item \textbf{Refinement in the loop}, DBTM's training addition, added to EqFM on WikiText-2: no gain. With the paper's settings all four seeds collapsed.
+  \item \textbf{A map trained for one step only:} good at 1 NFE (124--126) but it collapses with 2 or more steps.
+  \item \textbf{Adaptive speed as a time-free advantage:} it helps a time-conditioned denoiser as much as a time-free one.
+\end{itemize}
+
+%=====================================================================
+\section{Summary and next steps}
+\begin{itemize}
+  \item \textbf{LM1B:} a flow map told only its jump duration beats the time-conditioned FMLM at 1--8 NFE, and with clean-position training reaches DBTM's best model.
+  \item \textbf{TinyStories:} our own recipes were 1.3--2$\times$ behind FMLM+. A port of FMLM+'s code reproduces the paper (18.2 against 17.5).
+  \item \textbf{EqFM target on FMLM+:} on the ported recipe, the Lagrangian target improves FMLM+ to 13.4 at its headline setting and 6.7 at 32 one-jump rounds. Entropy is lower by 0.07--0.15, and the result is from one seed.
+  \item \textbf{Next:}
+    \begin{itemize}
+      \item the second seed of the baseline (running) and of the Lagrangian arm;
+      \item an equal-entropy comparison;
+      \item the time-free (duration-only) network on top of the FMLM+ recipe, which is the remaining EqFM ingredient.
+    \end{itemize}
+\end{itemize}
+
+\end{document}
