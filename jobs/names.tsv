@@ -238,3 +238,5 @@ TS_joint_lagrangian_seed1	tinystories-fmlm-plus	One model from data, no teacher,
 TS_fmlmplus_port	tinystories-fmlm-plus	FMLM+ recipe, ported
 TS_fmlmplus_port_seed1	tinystories-fmlm-plus	FMLM+ recipe, ported
 TS_fmlmplus_lagrangian	tinystories-fmlm-plus	FMLM+ recipe, Lagrangian target
+L10_denoiser_indep	lm1b-adaptive-speed	Time-free denoiser from FLM, one independent time per position
+L10_denoiser_indep_s1	lm1b-adaptive-speed	Time-free denoiser from FLM, one independent time per position

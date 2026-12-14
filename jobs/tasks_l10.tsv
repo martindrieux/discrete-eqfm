@@ -1,0 +1,5 @@
+# LM1B, autonomous field only (no flow map): the time-free denoiser of FLM (F_field_timefree) trained 20000 more steps with ONE TIME
+# PER POSITION, t^l = tau^{-1}(u^l), u^l ~ U[0, 1] independently for every position l (tau = decoding-error clock of FLM, the
+# parametrisation FLM/FMLM sample in), loss weight 1. Only change against L1_denoiser_control / _s1: one shared t per sequence, same law.
+L10_denoiser_indep	-	train_field.py	configs/lm1b.yaml train.init=$DEQ_ROOT/runs/F_field_timefree/last.pt train.steps=20000 train.lr=1e-4 train.warmup=1000 train.keep_every=10000 loss.independent_times=true
+L10_denoiser_indep_s1	-	train_field.py	configs/lm1b.yaml train.init=$DEQ_ROOT/runs/F_field_timefree/last.pt train.steps=20000 train.lr=1e-4 train.warmup=1000 train.keep_every=10000 loss.independent_times=true seed=1
