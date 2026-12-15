@@ -92,7 +92,8 @@ def init_from(model, cfg, kind):
     src, ckpt = load_model(cfg.train.init)
     src_cond, cond = ckpt["cfg"]["model"]["cond"], cfg.model.cond
     missing, unexpected = model.load_state_dict(src.state_dict(), strict=False)
-    assert not unexpected and all(k.startswith("sigma_map_prime") for k in missing), (missing, unexpected)
+    # sc_embed (self-conditioning) is zero-initialised, so a model that adds it starts as the source network
+    assert not unexpected and all(k.startswith(("sigma_map_prime", "sc_embed")) for k in missing), (missing, unexpected)
     if cfg.model.arch == "dit" and cond == "duration":
         if src_cond != "duration":
             flatten_first_input(model, at=cfg.train.init_time)   # time-conditioned -> time-free

@@ -56,9 +56,28 @@ def make_field_loss(cfg, vocab_size, clock):
             frozen["net"] = load_model(L.adaptive_ckpt or cfg.train.init, next(raw.parameters()).device)[0]
         return frozen["net"]
 
+    sc = cfg.model.self_cond
+
+    def with_draft(model, raw, fn_plain):
+        """Self-conditioning (model.self_cond, ELF): on a share loss.self_cond_prob of the rows the network is also told
+        a draft, its own denoiser output on the same state without draft (stop-gradient, same dropout mode); the other
+        rows get no draft (zero). The target is unchanged: only the second pass receives a gradient."""
+        if not sc:
+            return fn_plain
+
+        def fn(x, t, kappa):
+            use = torch.rand(x.shape[0], device=x.device) < L.self_cond_prob
+            draft = torch.zeros_like(x)
+            if use.any():
+                with torch.no_grad():
+                    p0 = probs_fn(make_fn(raw, cfg.model.cond, clock, vocab_size))(x[use], t[use], kappa[use])
+                draft[use] = p0.to(x.dtype)
+            return make_fn(model, cfg.model.cond, clock, vocab_size, sc=draft)(x, t, kappa)
+        return fn
+
     def loss_fn(model, raw, tokens):
         t, w = sample_diag_time(tokens.shape[0], L.diag_time, L.t_eps, tokens.device, rep, L.stratified)
-        fn = make_fn(model, cfg.model.cond, clock, vocab_size)
+        fn = with_draft(model, raw, make_fn(model, cfg.model.cond, clock, vocab_size))
         noisy, logs = None, {}
         if L.conf_paths:          # confidence-rate paths, elapsed time s ~ Exp(rate), occupation weight omega / q
             B, Lq = tokens.shape

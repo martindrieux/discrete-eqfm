@@ -259,3 +259,4 @@ L12_B_lagrangian_s1	lm1b-adaptive-flow-map	Per-position flow map of the adaptive
 L13_B_semigroup_long	lm1b-adaptive-flow-map	Per-position flow map of the adaptive field 1+16g^2, semigroup, continued to 200k steps
 L11_frozen_speed_shuffled	lm1b-adaptive-speed	Field continued on frozen-speed times taken from another sequence of the batch
 L11_frozen_speed_bank	lm1b-adaptive-speed	Field continued on frozen-speed times drawn from a precomputed bank
+L14_field_selfcond50	lm1b-adaptive-speed	Time-free denoiser from FLM, no clean positions, self-conditioning on half the sequences

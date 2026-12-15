@@ -192,9 +192,10 @@ def sample_adaptive(model, cond, clock, num, grid, h=0.9, score="maxprob", when=
     flow_map=False: the denoiser is used for both (Euler steps). renoise: uncommitted positions are put back on the
     interpolant between their own noise and the model's current guess (not used by default)."""
     from .losses import confidence
-    f = probs_fn(make_fn(model, cond, clock, model.vocab_size))
+    f = drafted(model, cond, clock)     # self-conditioning: each call is told the previous output (warm start)
     V = model.vocab_size
     x = noise_scale * torch.randn(num, model.seq_len, V, device=device)   # scale != 1: entropy knob
+    p = None
     committed = torch.zeros(num, model.seq_len, dtype=torch.bool, device=device)
     evals = 0
 
@@ -209,9 +210,10 @@ def sample_adaptive(model, cond, clock, num, grid, h=0.9, score="maxprob", when=
         kappa = 1.0 if last else (t1 - t0) / (1 - t0)
         k = torch.full((num,), float(kappa), device=device)
         if when == "pre" and i > 0:
-            x, committed = commit(f(x, t, torch.ones_like(k) if flow_map else torch.zeros_like(k)), x, committed)
+            p = f(x, t, torch.ones_like(k) if flow_map else torch.zeros_like(k), p)
+            x, committed = commit(p, x, committed)
             evals += 1
-        p = f(x, t, k if flow_map else torch.zeros_like(k))
+        p = f(x, t, k if flow_map else torch.zeros_like(k), p)
         evals += 1
         if last:
             x = torch.where(committed.unsqueeze(-1), x, p)
@@ -233,13 +235,14 @@ def sample_adaptive_speed(model, cond, clock, num, grid, beta=4.0, score="maxpro
     that reaches time 1 is set to the one-hot vector of its most likely token and no longer moves. The last step
     takes every position to time 1. One evaluation per step."""
     from .losses import confidence
-    f = probs_fn(make_fn(model, cond, clock, model.vocab_size))
+    f = drafted(model, cond, clock)
     V = model.vocab_size
     x = torch.randn(num, model.seq_len, V, device=device)
     tl = torch.zeros(num, model.seq_len, device=device)
+    p = None
     for t0, t1 in zip(grid[:-1], grid[1:]):
         t = torch.full((num,), float(t0), device=device)
-        p = f(x, t, torch.zeros_like(t))
+        p = f(x, t, torch.zeros_like(t), p)
         new = (tl + (t1 - t0) * (1 + beta * confidence(p, score))).clamp(max=1.0)
         if t1 >= 1.0:
             new = torch.ones_like(tl)
@@ -268,17 +271,18 @@ def sample_speed_clock(model, cond, clock, num, steps, beta=16.0, power=4.0, sco
     grid and wait for the others; whatever is left at the last step is taken to the end in one jump.
     `threshold` h replaces the law by the binary one, psi(g) = base + beta 1[g > h] (beta large: commit at once)."""
     from .losses import confidence
-    f = probs_fn(make_fn(model, cond, clock, model.vocab_size))
+    f = drafted(model, cond, clock)     # self-conditioning: told the previous output (warm start); the score model is not
     V, rep = model.vocab_size, get_reparam(model.vocab_size)
     x = torch.randn(num, model.seq_len, V, device=device) if x0 is None else x0      # x0: start from a given noise
     # score_model: another network gives the confidences g (a fixed speed law a(x)); `model` still gives the update
-    fs = f if score_model is None else probs_fn(make_fn(score_model, cond, clock, model.vocab_size))
+    fs = None if score_model is None else probs_fn(make_fn(score_model, cond, clock, model.vocab_size))
     u = torch.zeros(num, model.seq_len, device=device)
     t = torch.zeros_like(u)
     zeros = torch.zeros(num, device=device)
+    p = None
     for k in range(steps):
         # a network that is told the time gets the time of the plain K-step grid (the positions it is unsure about)
-        p = f(x, zeros + float(rep.t(torch.tensor([k / steps]))), zeros)
+        p = f(x, zeros + float(rep.t(torch.tensor([k / steps]))), zeros, p)
         q = p if score_model is None else fs(x, zeros + float(rep.t(torch.tensor([k / steps]))), zeros)
         g = (confidence(q, score) - floor).clamp_min(0.0)
         boost = g.pow(power) if threshold is None else (g > threshold).float()     # threshold: the binary law, for comparison
@@ -305,11 +309,12 @@ def sample_conf_rate(model, cond, clock, num, steps, s_max, beta, lam, device="c
         p = D(x),   a^l = 1 + beta exp(-r(x^l) / lambda),   s^l = 1 - exp(-h a^l),   x^l <- (1 - s^l) x^l + s^l p^l.
     No commits; argmax at the end. beta = 0 is the constant-rate Euler sampler on a grid uniform in log(1 - t)."""
     from .losses import conf_distance, conf_rate
-    f = probs_fn(make_fn(model, cond, clock, model.vocab_size))
+    f = drafted(model, cond, clock)
     x = torch.randn(num, model.seq_len, model.vocab_size, device=device)
     zeros, h = torch.zeros(num, device=device), s_max / steps
+    p = None
     for _ in range(steps):
-        p = f(x, zeros, zeros)
+        p = f(x, zeros, zeros, p)
         k = (1 - torch.exp(-h * conf_rate(conf_distance(x), beta, lam))).unsqueeze(-1)
         x = (1 - k) * x + k * p
     return x.argmax(dim=-1)
@@ -327,11 +332,12 @@ def sample_speed_map(model, cond, clock, num, steps, beta=4.0, power=1.0, device
     and stops; the last step takes every position to the end. beta = 0: the plain K-step sampler on the decoding-clock grid.
     shared: the network is told one duration per sequence (the mean kappa of the positions still moving), while each
     position still moves by its own kappa^l: separates the effect of the per-position input from the update rule."""
-    f = probs_fn(make_fn(model, cond, clock, model.vocab_size))
+    f = drafted(model, cond, clock)
     V, rep = model.vocab_size, get_reparam(model.vocab_size)
     x = noise_scale * torch.randn(num, model.seq_len, V, device=device)
     u = torch.zeros(num, model.seq_len, device=device)
     t, g = torch.zeros_like(u), torch.zeros_like(u)
+    p = None
     zeros = torch.zeros(num, device=device)
     for k in range(steps):
         new_u = torch.ones_like(u) if k == steps - 1 else (u + (1 + beta * g.pow(power)) / steps).clamp(max=1.0)
@@ -340,9 +346,9 @@ def sample_speed_map(model, cond, clock, num, steps, beta=4.0, power=1.0, device
         if shared:
             moving = (u < 1).float()
             told = (kappa * moving).sum(-1, keepdim=True) / moving.sum(-1, keepdim=True).clamp_min(1)
-            p = f(x, zeros, told.expand_as(kappa))
+            p = f(x, zeros, told.expand_as(kappa), p)
         else:
-            p = f(x, zeros, kappa)
+            p = f(x, zeros, kappa, p)
         moved = (1 - kappa.unsqueeze(-1)) * x + kappa.unsqueeze(-1) * p
         moved = torch.where((new_u >= 1).unsqueeze(-1), torch.nn.functional.one_hot(p.argmax(-1), V).to(x.dtype), moved)
         x = torch.where((u >= 1).unsqueeze(-1), x, moved)
