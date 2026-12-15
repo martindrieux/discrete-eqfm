@@ -7,7 +7,7 @@ import torch
 
 import copy
 
-from .losses import (TARGETS, conf_rate_state, lagrangian_target_positions, position_speed_jump, position_speed_state, confidence, adaptive_speed_state, adaptive_state, diagonal_data_loss, jvp_forward, make_jvp_fd, ot_coupling, partial_context, random_speed_times,
+from .losses import (TARGETS, bank_state, conf_rate_state, lagrangian_target_positions, position_speed_jump, position_speed_state, confidence, adaptive_speed_state, adaptive_state, diagonal_data_loss, jvp_forward, make_jvp_fd, ot_coupling, partial_context, random_speed_times,
                      refinement_rollout, refinement_round_loss, sample_diag_time, sample_jumps, sample_state,
                      soft_cross_entropy, speed_clock_state, uniform01)
 from .nets import make_fn, probs_fn
@@ -76,7 +76,12 @@ def make_field_loss(cfg, vocab_size, clock):
             x = sample_state(tokens, vocab_size, t_pos)
             loss = diagonal_data_loss(fn(x, t_pos.mean(1), torch.zeros_like(t)), tokens, w_pos)
             return loss, {"loss": loss.item()}
-        if L.adaptive != "off" and getattr(loss_fn, "step", 0) >= L.adaptive_start:
+        if L.adaptive_bank:      # times drawn from a precomputed bank of speed-process progress vectors
+            if "bank" not in frozen:
+                frozen["bank"] = torch.load(L.adaptive_bank, map_location="cpu")["u"].to(tokens.device)
+            x, clean = bank_state(frozen["bank"], tokens, vocab_size, get_reparam(vocab_size))
+            noisy, logs = ~clean, {"clean": clean.float().mean().item()}
+        elif L.adaptive != "off" and getattr(loss_fn, "step", 0) >= L.adaptive_start:
             # a denoiser has no map to the end: its own output scores the positions, or a frozen copy's (adaptive_net)
             net = _scorer(raw)
             score = probs_fn(make_fn(net, cfg.model.cond, clock, vocab_size))
