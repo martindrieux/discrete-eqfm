@@ -17,6 +17,7 @@ clean positions $C$ (none by default); the state is $x^l = x_1^l$ for $l \in C$ 
     `loss.adaptive` = binary (from step `loss.adaptive_start`, share `loss.adaptive_frac`): $p = \mathrm{sg}[\hat D(I_t)]$, $C = \{l : \max_v p^l_v > h\}$   // $h$ = `loss.adaptive_h`
     if `loss.random_speed` $= \beta_{\max} > 0$: no clean set is drawn; $t^l = \min(1, t(1 + \beta g^l))$, $g^l \sim \mathcal{U}[0,1]$, $\beta \sim \mathcal{U}[0, \beta_{\max}]$, $x^l = (1 - t^l) x_0^l + t^l x_1^l$, $C = \{l : t^l = 1\}$
     `loss.adaptive` = speed_clock: progress $u^l$ in the decoding-error clock, $t^l = \tau^{-1}(u^l)$; $u^l_0 = 0$, $u^l_{j+1} = \min(1, u^l_j + \frac{\tau(t)}{n}(b + \beta (g^l_j)^p))$, $g_j = \max_v \mathrm{sg}[\hat D(x_j)]_v$; state $x_n$, $C = \{l : u^l_n = 1\}$   // $b$ = `loss.adaptive_base`, $\beta$ = `loss.adaptive_beta`, $p$ = `loss.adaptive_power`
+    network that gives $g_j$, by the rule `loss.adaptive_net` (no dropout): online: $\mathrm{sg}[\hat D_\theta]$; ema: $\hat D_{\bar\theta}$, $\bar\theta \leftarrow \mu \bar\theta + (1 - \mu)\theta$ each step ($\mu$ = `train.ema`); frozen: $\hat D_{\theta_0}$, $\theta_0$ = `loss.adaptive_ckpt` (default `train.init`)
     `loss.adaptive` = speed: $t^l_0 = 0$, $t^l_{j+1} = \min(1, t^l_j + \frac{t}{n}(1 + \beta g^l_j))$, $g_j = \max_v \mathrm{sg}[\hat D(x_j)]_v$, $x_j^l = (1 - t^l_j) x_0^l + t^l_j x_1^l$; state $x_n$, $C = \{l : t^l_n = 1\}$   // $\beta$ = `loss.adaptive_beta`, $n$ = `loss.adaptive_rollout_steps`
 network input $a$ by the rule `model.cond`:
     duration: $a = 0$   // time-free
@@ -45,7 +46,7 @@ return $\arg\max_v x^l_v$ for every position $l$
 input: steps $K$, speed law $\psi(g) = b + \beta g^p$, or the binary law $\psi(g) = b + \beta \cdot 1[g > h]$ (comparison)
 $x \sim \mathcal{N}(0, I)$, progress $u^l = 0$, $t^l = 0$ for every position
 for $k = 1, \dots, K$:
-    $p = \hat D(x)$, $g^l = \max_v p^l_v$
+    $p = \hat D(x)$, $g^l = \max_v p^l_v$   // with a scoring network $\bar D$ (option score=): $g^l = \max_v \bar D(x)^l_v$
     $u'^l = \min(1, u^l + \frac{1}{K}\psi(g^l))$; at $k = K$: $u'^l = 1$
     $t'^l = \tau^{-1}(u'^l)$, $\kappa^l = \frac{t'^l - t^l}{1 - t^l}$, $x^l \leftarrow (1 - \kappa^l) x^l + \kappa^l p^l$ for positions with $u^l < 1$
     positions that reach $u'^l = 1$: $x^l \leftarrow$ one-hot of $\arg\max_v p^l_v$, and they no longer move

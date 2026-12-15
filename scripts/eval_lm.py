@@ -2,7 +2,7 @@
 
     python scripts/eval_lm.py CKPT out=results.json [eval.steps=[1,2,4,8]] [eval.num=1024] [eval.grid=reparam]
                               [train=<blocks file>: also report the copy rate against it]
-                              [churn=0.0] [noise_scale=1.0] [sampler=refine threshold=0.9 fresh=true rep=0] [sampler=adaptive threshold=0.9 when=post] [cond=...] [flow_map=true|false] [seed=1]
+                              [churn=0.0] [noise_scale=1.0] [sampler=refine threshold=0.9 fresh=true rep=0] [sampler=adaptive threshold=0.9 when=post] [sampler=speed base= beta= power= score=CKPT] [cond=...] [flow_map=true|false] [seed=1]
 
 CKPT is a checkpoint written by this repository, or one of
     released:flm:<dir>    released:fmlm:<dir>     (FLM-B-LM1B / FMLM-B-LM1B from the FLM authors, model.safetensors)
@@ -60,6 +60,8 @@ def main():
             train_keys = np.unique(ngram_keys(np.load(c["data"]["path"], mmap_mode="r")))
         if not flow_map and not any(a.startswith("eval.steps") for a in sys.argv[2:]):
             E["steps"] = [8, 32, 128, 1024]   # a field is integrated with many small steps
+        # score=CKPT (sampler=speed): the confidences that set the speed come from that network (a fixed law a(x))
+        score_model = load_model(opts["score"], device)[0] if "score" in opts else None
         cond = opts.get("cond", cond)
         flow_map = opts.get("flow_map", str(flow_map)).lower() == "true"
         churn = float(opts.get("churn", 0.0))
@@ -87,7 +89,8 @@ def main():
             elif opts.get("sampler") == "speed":     # continuous adaptive speed (denoisers): psi(g) = base + beta g^power
                 tokens = torch.cat([sample_speed_clock(model, cond, clock, min(E.batch, E.num - i), steps,
                                                        float(opts.get("beta", 1024)), float(opts.get("power", 16)),
-                                                       device=device, base=float(opts.get("base", 0.75))).cpu()
+                                                       device=device, base=float(opts.get("base", 0.75)),
+                                                       score_model=score_model).cpu()
                                     for i in range(0, E.num, E.batch)])
             elif opts.get("sampler") == "speedmap":  # flow map with one duration per position: psi(g) = 1 + beta g^power
                 tokens = torch.cat([sample_speed_map(model, cond, clock, min(E.batch, E.num - i), steps,

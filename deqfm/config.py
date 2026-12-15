@@ -81,10 +81,15 @@ DEFAULTS = {
         "adaptive_start": 0,             # warmup: training step from which the adaptive states are used
         "adaptive_frac": 1.0,            # fraction of the samples that get adaptive states (the others are plain I_t)
         "adaptive_rollout_steps": 4,     # rollout: number of grid steps between time 0 and the state's time
+        "adaptive_net": "online",        # online: the trained network (stop-gradient) scores the positions | ema: its
+                                         # running average (train.ema) | frozen: a fixed copy of
+                                         # `adaptive_ckpt` (default train.init) does, so the speed law a(x) stays fixed
+        "adaptive_ckpt": None,
         "position_speed": 0.0,           # > 0: flow map with one duration per position (losses.position_speed_state / _jump);
         "position_speed_short": 0.5,     # share of the jumps drawn as a step inside the decoding clock, tau(t') ~ U[tau(t), 1]
         "position_speed_finish": "self", # semigroup target of a position that finishes inside a jump: self | teacher
         "position_speed_power": 1.0,     # the value is beta_max in the speed law psi(g) = 1 + beta g^power, beta ~ U[0, beta_max]
+        "position_speed_law": "random",  # random: beta ~ U[0, beta_max] per sample in the jump | fixed: beta = beta_max (one law)
         "freeze_context": False,         # clean positions do not move in the jumps that build the targets, and the
                                          # losses are taken on the other positions only (equation 30 of the notes)
         "boundary_prob": 0.0,            # fraction of off-diagonal samples used for the boundary term (see objectives.py)

@@ -41,6 +41,20 @@ def make_field_loss(cfg, vocab_size, clock):
     L = cfg.loss
     rep = _reparam(cfg, vocab_size)
 
+    frozen = {}
+
+    def _scorer(raw):
+        """Network whose confidences drive the adaptive states: online = the trained weights (stop-gradient),
+        ema = their running average, frozen = a fixed copy loaded once."""
+        if L.adaptive_net == "online":
+            return raw
+        if L.adaptive_net == "ema":
+            return loss_fn.ema
+        if "net" not in frozen:
+            from .trainer import load_model
+            frozen["net"] = load_model(L.adaptive_ckpt or cfg.train.init, next(raw.parameters()).device)[0]
+        return frozen["net"]
+
     def loss_fn(model, raw, tokens):
         t, w = sample_diag_time(tokens.shape[0], L.diag_time, L.t_eps, tokens.device, rep, L.stratified)
         fn = make_fn(model, cfg.model.cond, clock, vocab_size)
@@ -62,9 +76,13 @@ def make_field_loss(cfg, vocab_size, clock):
             loss = diagonal_data_loss(fn(x, t_pos.mean(1), torch.zeros_like(t)), tokens, w_pos)
             return loss, {"loss": loss.item()}
         if L.adaptive != "off" and getattr(loss_fn, "step", 0) >= L.adaptive_start:
-            # a denoiser has no map to the end: its own output scores the positions
-            score = probs_fn(make_fn(raw, cfg.model.cond, clock, vocab_size))
+            # a denoiser has no map to the end: its own output scores the positions, or a frozen copy's (adaptive_net)
+            net = _scorer(raw)
+            score = probs_fn(make_fn(net, cfg.model.cond, clock, vocab_size))
+            mode = net.training
+            net.eval()            # the speed is read without dropout, whichever network gives it
             x, clean = _adaptive(L, lambda y, s: score(y, s, torch.zeros_like(s)), tokens, vocab_size, t)
+            net.train(mode)
             noisy, logs = ~clean, {"clean": clean.float().mean().item()}
         elif L.random_speed > 0:      # one time per position, as an adaptive-speed schedule with random confidences
             t_pos = random_speed_times(t, tokens.shape[1], L.random_speed, L.context_frac)
@@ -137,7 +155,9 @@ def make_flow_map_loss(cfg, vocab_size, clock, teacher=None, teacher_cond=None):
         x_o, u_o, beta = position_speed_state(tok_off, vocab_size, t_o, rep, L.position_speed)
         with torch.no_grad():
             g = confidence(Dbar(x_o, t_o), "maxprob")
-            k = position_speed_jump(g, u_o, t_o, k3, rep, beta, L.position_speed_power)
+            # fixed law: the jump uses beta = beta_max on every sample (the states keep their random spread)
+            beta_j = torch.full_like(beta, L.position_speed) if L.position_speed_law == "fixed" else beta
+            k = position_speed_jump(g, u_o, t_o, k3, rep, beta_j, L.position_speed_power)
             if L.off_diagonal == "semigroup":
                 target = TARGETS["semigroup"](f, Dbar, x_o, t_o.view(-1, 1), k, a * k)
                 fin = (k >= 1 - 1e-6) & (k3 < 1 - 1e-6).view(-1, 1)      # positions that finish inside a partial jump

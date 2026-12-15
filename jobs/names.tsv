@@ -240,3 +240,19 @@ TS_fmlmplus_port_seed1	tinystories-fmlm-plus	FMLM+ recipe, ported
 TS_fmlmplus_lagrangian	tinystories-fmlm-plus	FMLM+ recipe, Lagrangian target
 L10_denoiser_indep	lm1b-adaptive-speed	Time-free denoiser from FLM, one independent time per position
 L10_denoiser_indep_s1	lm1b-adaptive-speed	Time-free denoiser from FLM, one independent time per position
+L11_context_cont	lm1b-adaptive-speed	Clean-position field continued 20k steps (control)
+L11_context_cont_s1	lm1b-adaptive-speed	Clean-position field continued 20k steps (control)
+L11_frozen_speed	lm1b-adaptive-speed	Field continued on states of a frozen adaptive speed 1+16g^2
+L11_frozen_speed_s1	lm1b-adaptive-speed	Field continued on states of a frozen adaptive speed 1+16g^2
+L11_online_speed	lm1b-adaptive-speed	Field continued on states of its own adaptive speed 1+16g^2 (stop-gradient)
+L11_online_speed_s1	lm1b-adaptive-speed	Field continued on states of its own adaptive speed 1+16g^2 (stop-gradient)
+L11_ema_speed	lm1b-adaptive-speed	Field continued on states of the adaptive speed 1+16g^2 of its EMA
+L11_ema_speed_s1	lm1b-adaptive-speed	Field continued on states of the adaptive speed 1+16g^2 of its EMA
+L12_A_semigroup	lm1b-adaptive-flow-map	Flow map of the clean-position field, semigroup target
+L12_A_lagrangian	lm1b-adaptive-flow-map	Flow map of the clean-position field, Lagrangian target
+L12_B_semigroup	lm1b-adaptive-flow-map	Per-position flow map of the adaptive field 1+16g^2, semigroup target
+L12_B_lagrangian	lm1b-adaptive-flow-map	Per-position flow map of the adaptive field 1+16g^2, Lagrangian target
+L12_A_semigroup_s1	lm1b-adaptive-flow-map	Flow map of the clean-position field, semigroup target
+L12_A_lagrangian_s1	lm1b-adaptive-flow-map	Flow map of the clean-position field, Lagrangian target
+L12_B_semigroup_s1	lm1b-adaptive-flow-map	Per-position flow map of the adaptive field 1+16g^2, semigroup target
+L12_B_lagrangian_s1	lm1b-adaptive-flow-map	Per-position flow map of the adaptive field 1+16g^2, Lagrangian target

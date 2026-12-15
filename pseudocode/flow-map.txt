@@ -77,7 +77,8 @@ input: tokens $x_1$, noise $x_0 \sim \mathcal{N}(0, I)$, common time $t$ and jum
 $s = \tau(t)$, $\beta \sim \mathcal{U}[0, \beta_{\max}]$, $r^l \sim \mathcal{U}[0, 1]$   // $\beta_{\max}$ = `loss.position_speed`
 $u^l = \min(1, s (1 + \beta r^l))$, $t^l = \tau^{-1}(u^l)$, $x^l = (1 - t^l) x_0^l + t^l x_1^l$   // $u^l = 1$: clean position
 $g^l = \max_v \bar D^l_v(x)$, $du = \tau(1 - (1 - k_3)(1 - t)) - \tau(t)$
-$u'^l = \min(1, u^l + du (1 + \beta g^l))$, $\kappa^l = (\tau^{-1}(u'^l) - t^l) / (1 - t^l)$, $\kappa^l = 0$ at clean positions
+$\beta_j = \beta$, or $\beta_j = \beta_{\max}$ if `loss.position_speed_law` = fixed;  $q$ = `loss.position_speed_power`
+$u'^l = \min(1, u^l + du (1 + \beta_j (g^l)^q))$, $\kappa^l = (\tau^{-1}(u'^l) - t^l) / (1 - t^l)$, $\kappa^l = 0$ at clean positions
 if `loss.off_diagonal` = lagrangian:
     $x'^l = (1 - \kappa^l) x^l + \kappa^l \hat\delta^l(x, \kappa)$ where $\kappa^l < 1$, $x'^l = x^l$ where $\kappa^l = 1$
     target $= \bar D(x') - (1 - \kappa^l) \partial_a \hat\delta(x, a \kappa)|_{a = 1}$

@@ -255,7 +255,7 @@ def sample_adaptive_speed(model, cond, clock, num, grid, beta=4.0, score="maxpro
 @nb.core
 @torch.no_grad()
 def sample_speed_clock(model, cond, clock, num, steps, beta=16.0, power=4.0, score="maxprob", device="cpu", snap=True,
-                       floor=0.0, base=1.0, threshold=None, x0=None):
+                       floor=0.0, base=1.0, threshold=None, x0=None, score_model=None):
     """Continuous adaptive speed in the decoding-error clock, for a denoiser (Section 7.2 of the notes, equations 31-32).
 
     Every position has its own progress u^l in [0, 1] (u = tau(t), the decoding-error clock) and noise time t^l = tau^{-1}(u^l).
@@ -271,13 +271,16 @@ def sample_speed_clock(model, cond, clock, num, steps, beta=16.0, power=4.0, sco
     f = probs_fn(make_fn(model, cond, clock, model.vocab_size))
     V, rep = model.vocab_size, get_reparam(model.vocab_size)
     x = torch.randn(num, model.seq_len, V, device=device) if x0 is None else x0      # x0: start from a given noise
+    # score_model: another network gives the confidences g (a fixed speed law a(x)); `model` still gives the update
+    fs = f if score_model is None else probs_fn(make_fn(score_model, cond, clock, model.vocab_size))
     u = torch.zeros(num, model.seq_len, device=device)
     t = torch.zeros_like(u)
     zeros = torch.zeros(num, device=device)
     for k in range(steps):
         # a network that is told the time gets the time of the plain K-step grid (the positions it is unsure about)
         p = f(x, zeros + float(rep.t(torch.tensor([k / steps]))), zeros)
-        g = (confidence(p, score) - floor).clamp_min(0.0)
+        q = p if score_model is None else fs(x, zeros + float(rep.t(torch.tensor([k / steps]))), zeros)
+        g = (confidence(q, score) - floor).clamp_min(0.0)
         boost = g.pow(power) if threshold is None else (g > threshold).float()     # threshold: the binary law, for comparison
         new_u = (u + (base + beta * boost) / steps).clamp(max=1.0)
         if k == steps - 1:
