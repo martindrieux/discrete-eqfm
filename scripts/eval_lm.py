@@ -53,6 +53,8 @@ def main():
     else:
         model, ckpt = load_model(src, device, use_ema=opts.get("ema", "true") == "true")
         c = ckpt["cfg"]
+        if not src.startswith("released:") and not os.path.exists(c["data"]["path"]):   # trained on another cluster
+            c["data"]["path"] = os.path.join(os.environ.get("DEQ_ROOT", ""), "data", os.path.basename(c["data"]["path"]))
         cond, flow_map, clock, step = c["model"]["cond"], ckpt["kind"] == "flow_map", build_clock(c["clock"]), ckpt["step"]
         tok_name = "bert-base-uncased" if src.startswith("released:") else json.load(open(c["data"]["path"] + ".json"))["tokenizer"]
         if "train" not in opts and not src.startswith("released:") and os.path.getsize(c["data"]["path"]) < 200e6:
