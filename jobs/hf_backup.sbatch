@@ -9,7 +9,7 @@
 # /data is only mounted on compute nodes, hence a job; preempt requires --gres=gpu although no GPU is used.
 [ $# -ge 1 ] || { echo "name at least one run or glob"; exit 2; }
 cd ~/discrete-eqfm && source jobs/env.sh
-export HF_TOKEN=$(cat ~/.cache/huggingface/token) HF_HUB_DISABLE_XET=0
+export HF_HOME=${HF_HOME_OVERRIDE:-$HF_HOME}; export HF_TOKEN=$(cat ~/.cache/huggingface/token) HF_HUB_DISABLE_XET=0
 export STAGE_DIR=/tmp; [ -d /scratch ] && mkdir -p /scratch/$USER && export STAGE_DIR=/scratch/$USER
 echo "host=$(hostname) stage=$STAGE_DIR args=$*"; df -h $STAGE_DIR | tail -1
 for try in 1 2 3 4 5; do
