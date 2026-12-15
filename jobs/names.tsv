@@ -260,3 +260,4 @@ L13_B_semigroup_long	lm1b-adaptive-flow-map	Per-position flow map of the adaptiv
 L11_frozen_speed_shuffled	lm1b-adaptive-speed	Field continued on frozen-speed times taken from another sequence of the batch
 L11_frozen_speed_bank	lm1b-adaptive-speed	Field continued on frozen-speed times drawn from a precomputed bank
 L14_field_selfcond50	lm1b-self-conditioning	Time-free denoiser from FLM, no clean positions, told its own draft on half the sequences
+L14_field_selfcond50_context	lm1b-self-conditioning	Time-free denoiser from FLM, random clean positions, told its own draft on half the sequences

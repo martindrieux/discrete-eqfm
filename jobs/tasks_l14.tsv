@@ -2,4 +2,6 @@
 # (no clean positions). Same recipe as L1_denoiser_control (20000 steps, lr 1e-4, warmup 1000, one shared time, no clean
 # positions); ONLY change: model.self_cond=true with loss.self_cond_prob=0.5 (half the sequences get the stop-gradient draft
 # softmax D(x, 0) through the zero-initialised sc_embed). Baseline: L1_denoiser_control. Evaluation: jobs/eval_l10.sh (same sweep).
+# L14_field_selfcond50_context: the same with the clean-position recipe of L1_denoiser_context (its baseline; only change: the draft).
 L14_field_selfcond50	-	train_field.py	configs/lm1b.yaml train.init=$DEQ_ROOT/runs/F_field_timefree/last.pt train.steps=20000 train.lr=1e-4 train.warmup=1000 train.keep_every=10000 model.self_cond=true loss.self_cond_prob=0.5
+L14_field_selfcond50_context	-	train_field.py	configs/lm1b.yaml train.init=$DEQ_ROOT/runs/F_field_timefree/last.pt train.steps=20000 train.lr=1e-4 train.warmup=1000 train.keep_every=10000 loss.partial_context=true loss.freeze_context=true model.self_cond=true loss.self_cond_prob=0.5

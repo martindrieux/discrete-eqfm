@@ -918,5 +918,9 @@
  "L14_field_selfcond50": [
   "Time-free denoiser from FLM, no clean positions, told its own draft on half the sequences",
   "$\\hat D(x, z)$ with draft $z = \\mathrm{sg}[\\hat D(x, 0)]$ on a share \\cfg{loss.self_cond_prob} of the sequences, $z = 0$ otherwise; samplers pass $z \\leftarrow$ previous output"
+ ],
+ "L14_field_selfcond50_context": [
+  "Time-free denoiser from FLM, random clean positions, told its own draft on half the sequences",
+  "$\\hat D(x, z)$, $z = \\mathrm{sg}[\\hat D(x, 0)]$ on a share \\cfg{loss.self_cond_prob} of the sequences, else $z = 0$; clean positions \\cfg{loss.partial_context}, loss on the others"
  ]
 }
