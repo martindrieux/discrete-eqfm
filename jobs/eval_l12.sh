@@ -4,7 +4,7 @@
 #   l12_jumps16   : plain jumps, K = 16
 #   l12_map_b16p2 : one duration per position, psi = 1 + 16 g^2 (sample_speed_map), K = 4, 8, 16
 #   l12_map_b2p1  : the same with psi = 1 + 2 g
-cd ~/discrete-eqfm && source jobs/env.sh
+cd "$(dirname "$0")/.." && source jobs/${ENV:-env.sh}
 NAMES=${NAMES:-"$(for s in "" _s1; do for a in A B; do for o in semigroup lagrangian; do echo -n "L12_${a}_${o}$s "; done; done; done)"}
 missing=0
 run() { local n=$1 o=runs/$1/$2; shift 2; [ -f $o.json ] && return

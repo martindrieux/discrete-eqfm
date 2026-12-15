@@ -5,7 +5,7 @@
 #   speed2/speed16 : psi = 1 + 2g and psi = 1 + 16 g^2, g from the field itself (off the training policy once it drifts)
 #   frozen16       : psi = 1 + 16 g^2, g from the FROZEN start checkpoint (the speed law used in training: on-policy)
 #   commit         : g > 0.3 -> one-hot and frozen
-cd ~/discrete-eqfm && source jobs/env.sh
+cd "$(dirname "$0")/.." && source jobs/${ENV:-env.sh}
 NAMES=${NAMES:-"L11_context_cont L11_context_cont_s1 L11_frozen_speed L11_frozen_speed_s1 L11_online_speed L11_online_speed_s1 L11_ema_speed L11_ema_speed_s1"}
 FROZEN=$DEQ_ROOT/runs/L1_denoiser_context/last.pt
 K2='eval.steps=[32,128]'
