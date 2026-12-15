@@ -5,7 +5,7 @@
 #   l10_uniform     : Euler on the decoding-clock grid (sample_grid, flow_map false) = speed law with beta 0, K = 8, 32, 128, 1024
 #   l10_speed_*     : per position du^l/ds = psi(g^l), g^l = max_v D(x)^l_v, psi = base + beta g^power (sample_speed_clock)
 #   l10_commit_h*   : binary law: g^l > h -> one-hot, frozen; the others follow the grid (sample_adaptive, flow_map false)
-cd ~/discrete-eqfm && source jobs/env.sh
+cd "$(dirname "$0")/.." && source jobs/${ENV:-env.sh}
 NAMES=${NAMES:-"F_field_timefree L1_denoiser_control L1_denoiser_control_s1 L1_denoiser_context L1_denoiser_context_s1 L10_denoiser_indep L10_denoiser_indep_s1"}
 LAWS=("1 1 1" "1 2 1" "1 4 1" "1 8 1" "1 16 2" "0.75 4 1" "0.75 1024 16")
 K3='eval.steps=[8,32,128]'

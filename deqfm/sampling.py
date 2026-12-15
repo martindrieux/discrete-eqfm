@@ -364,11 +364,11 @@ def sample(model, clock, num, steps, flow_map=True, kappas=None, device="cpu", c
     return x.argmax(dim=-1)
 
 
-def unigram_entropy(tokens):
-    """Mean over samples of the entropy (nats) of the token histogram of each sequence."""
+def unigram_entropy(tokens, mean=True):
+    """Mean over samples of the entropy (nats) of the token histogram of each sequence (mean=False: the list)."""
     ent = []
     for row in tokens:
         p = torch.bincount(row).float()
         p = p[p > 0] / p.sum()
         ent.append(-(p * p.log()).sum())
-    return torch.stack(ent).mean().item()
+    return torch.stack(ent).mean().item() if mean else torch.stack(ent).tolist()

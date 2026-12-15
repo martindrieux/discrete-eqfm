@@ -2,7 +2,7 @@
 
     python scripts/eval_lm.py CKPT out=results.json [eval.steps=[1,2,4,8]] [eval.num=1024] [eval.grid=reparam]
                               [train=<blocks file>: also report the copy rate against it]
-                              [churn=0.0] [noise_scale=1.0] [sampler=refine threshold=0.9 fresh=true rep=0] [sampler=adaptive threshold=0.9 when=post] [sampler=speed base= beta= power= score=CKPT] [cond=...] [flow_map=true|false] [seed=1]
+                              [churn=0.0] [noise_scale=1.0] [sampler=refine threshold=0.9 fresh=true rep=0] [sampler=adaptive threshold=0.9 when=post] [sampler=speed base= beta= power= score=CKPT] [logit_temp=T] [per_sample=true] [cond=...] [flow_map=true|false] [seed=1]
 
 CKPT is a checkpoint written by this repository, or one of
     released:flm:<dir>    released:fmlm:<dir>     (FLM-B-LM1B / FMLM-B-LM1B from the FLM authors, model.safetensors)
@@ -62,6 +62,12 @@ def main():
             E["steps"] = [8, 32, 128, 1024]   # a field is integrated with many small steps
         # score=CKPT (sampler=speed): the confidences that set the speed come from that network (a fixed law a(x))
         score_model = load_model(opts["score"], device)[0] if "score" in opts else None
+        # logit_temp=T: every network call returns logits / T (the denoiser's / map's probabilities become p^(1/T)),
+        # for the model and for the scoring network alike; the entropy knob of the iso-entropy comparisons
+        if "logit_temp" in opts:
+            from deqfm.nets import TempNet
+            model = TempNet(model, opts["logit_temp"])
+            score_model = TempNet(score_model, opts["logit_temp"]) if score_model is not None else None
         cond = opts.get("cond", cond)
         flow_map = opts.get("flow_map", str(flow_map)).lower() == "true"
         churn = float(opts.get("churn", 0.0))
@@ -109,7 +115,8 @@ def main():
                                                 noise_scale=float(opts.get("noise_scale", 1.0)),
                                                 temp=float(opts.get("temp", 0.0))).cpu()
                                     for i in range(0, E.num, E.batch)])
-            result["steps"][str(steps)], texts = text_metrics(tokens, tok, E.judge, device, train_keys)
+            result["steps"][str(steps)], texts = text_metrics(tokens, tok, E.judge, device, train_keys,
+                                                              per_sample=opts.get("per_sample", "false") == "true")
             result["steps"][str(steps)]["seconds"] = time.time() - tic
             result.setdefault("samples", {})[str(steps)] = texts[:4]
             print(f"{steps:>5d} steps | gen ppl {result['steps'][str(steps)]['gen_ppl']:.2f} | "
