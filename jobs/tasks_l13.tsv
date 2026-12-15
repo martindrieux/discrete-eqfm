@@ -1,0 +1,4 @@
+# Map B (per-position durations, speed 1+16g^2 from the teacher's g, semigroup target), seed 1, continued from its 20k checkpoint
+# (L12_B_semigroup_s1/last.pt with optimizer state, copied to this run's checkpoint folder) to 200k steps; constant lr 3e-4 after warmup, so
+# nothing in the schedule depends on the old 20k length. Kept checkpoints every 25k steps.
+L13_B_semigroup_long	-	train_flow_map.py	configs/lm1b.yaml loss.teacher=$DEQ_ROOT/runs/L1_denoiser_context/last.pt train.betas=[0.9,0.95] loss.jump_sampling=notes_reparam loss.boundary_prob=0 train.steps=200000 train.warmup=500 train.keep_every=25000 loss.whole_jump_prob=0.03125 loss.whole_jump_target=semigroup loss.off_diagonal=semigroup loss.position_speed=16 loss.position_speed_power=2 loss.position_speed_law=fixed loss.position_speed_finish=teacher seed=1

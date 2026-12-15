@@ -117,13 +117,14 @@ def random_speed_times(t, seq_len, beta_max, frac=1.0):
 @nb.core
 @torch.no_grad()
 def speed_clock_state(score_fn, tokens, vocab_size, t, reparam, beta, power, base=1.0, kind="maxprob", steps=8, use=None,
-                      other=None):
+                      other=None, shuffle=False):
     """State of the continuous adaptive-speed process in the decoding-error clock (the training side of
     `sampling.sample_speed_clock`), with the model in the loop and no gradient.
 
     s = tau(t) is the global progress of the sample. Every position has its own progress u^l, from u^l = 0:
         x_j^l = (1 - t_j^l) x_0^l + t_j^l x_1^l with t_j^l = tau^{-1}(u_j^l),   g_j = confidence(score_fn(x_j)),
         u_{j+1}^l = min(1, u_j^l + (s / n) (base + beta (g_j^l)^power)),        j = 0..n-1.
+    shuffle: the progress vectors are passed on to the next sequence of the batch before the state is built.
     Returns (x_n, clean), clean = positions with u^l = 1 (the data token). `use` [B]: samples that get these states;
     the others get the common time t, with the clean positions `other` [B, L] if given."""
     x1 = F.one_hot(tokens, vocab_size).float()
@@ -138,6 +139,8 @@ def speed_clock_state(score_fn, tokens, vocab_size, t, reparam, beta, power, bas
     for j in range(steps):
         g = confidence(score_fn(state(u), t), kind)
         u = (u + (s / steps).view(-1, 1) * (base + beta * g.pow(power))).clamp(max=1.0)
+    if shuffle:   # each sequence takes the progress vector computed on the next sequence of the batch (never its own),
+        u = u.roll(1, dims=0)   # so its times keep their law but carry no information about its own data or noise
     if use is not None:
         plain = s.view(-1, 1).expand_as(u)
         if other is not None:

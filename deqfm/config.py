@@ -85,6 +85,7 @@ DEFAULTS = {
                                          # running average (train.ema) | frozen: a fixed copy of
                                          # `adaptive_ckpt` (default train.init) does, so the speed law a(x) stays fixed
         "adaptive_ckpt": None,
+        "adaptive_shuffle": False,       # speed_clock: each sequence gets the progress vector of another sequence of the batch
         "position_speed": 0.0,           # > 0: flow map with one duration per position (losses.position_speed_state / _jump);
         "position_speed_short": 0.5,     # share of the jumps drawn as a step inside the decoding clock, tau(t') ~ U[tau(t), 1]
         "position_speed_finish": "self", # semigroup target of a position that finishes inside a jump: self | teacher
