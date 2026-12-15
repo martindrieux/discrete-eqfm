@@ -11,7 +11,8 @@ run() { local n=$1 o=runs/$1/$2; shift 2; [ -f $o.json ] && return
   $PY -u scripts/eval_lm.py $DEQ_ROOT/runs/$n/last.pt out=$o.tmp.json "$@" > $o.log 2>&1 && mv $o.tmp.json $o.json || missing=1; }
 for n in $NAMES; do
   [ -f runs/$n/DONE ] || { missing=1; continue; }
-  run $n l12_jumps16 'eval.steps=[16]'
+  run $n l12_jumps 'eval.steps=[1,2,4,8,16]'
+  run $n l12_refine sampler=refine threshold=0.9 'eval.steps=[1,2,4,8]'
   run $n l12_map_b16p2 sampler=speedmap beta=16 power=2 'eval.steps=[4,8,16]'
   run $n l12_map_b2p1 sampler=speedmap beta=2 power=1 'eval.steps=[4,8,16]'
 done

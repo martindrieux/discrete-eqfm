@@ -13,7 +13,7 @@ args=$(awk -F'\t' -v n=$NAME '$1==n{print $4}' $TASKS); script=$(awk -F'\t' -v n
 args=$(eval echo "\"$args\"")
 echo "host=$(hostname) job=$SLURM_JOB_ID train<=${TRAIN_MIN}m $NAME"
 if [ ! -f runs/$NAME/DONE ]; then
-  $PY -u scripts/$script $args data.path=$DEQ_ROOT/data/lm1b_train.bin out_dir=runs/$NAME ckpt_dir=$DEQ_ROOT/runs/$NAME \
+  $PY -u scripts/$script $args data.path=$DEQ_ROOT/data/lm1b_train.bin train.save_every=1000 out_dir=runs/$NAME ckpt_dir=$DEQ_ROOT/runs/$NAME \
       train.max_minutes=$TRAIN_MIN >> runs/$NAME/train.log 2>&1
   rc=$?; [ -f runs/$NAME/INTERRUPTED ] && rc=3
   if [ $rc = 3 ]; then
