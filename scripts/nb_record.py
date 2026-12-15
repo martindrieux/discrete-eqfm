@@ -33,6 +33,7 @@ QUESTIONS = {
     "wt2-position-times": "On WikiText-2, does a denoiser trained with one time per position sample better with continuous speed than one trained with clean positions, and does a network told nothing about time do better than one told the time?",
     "tinystories-fmlm-plus": "On TinyStories, the benchmark of FMLM+, does the same recipe on EqFM (clean positions in training, posterior refinement sampler, network told no time) match or beat FMLM+ (17.53 / 3.96 at 32 evaluations)?",
     "wt2-commit-states": "On WikiText-2, does training on states with clean (committed) positions, random or chosen by the model's confidence, improve few-step samples when the sampler commits confident positions?",
+    "lm1b-self-conditioning": "On LM1B, does telling the time-free denoiser its own previous output (self-conditioning, ELF arXiv 2605.10938) improve samples at equal entropy?",
     "lm1b-adaptive-speed": "On LM1B, starting from the FLM denoiser of its authors, does the continuous adaptive-speed sampler (eq. 31-32 of the notes) improve samples once the denoiser has seen clean positions?",
     "endpoint-only": "Does learning only the whole jump $\\kappa = 1$ (as in Discrete Beckmann Transport Models) work in this framework?",
 }

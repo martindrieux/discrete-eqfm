@@ -914,5 +914,9 @@
  "TS_fmlmplus_lagrangian": [
   "FMLM+ recipe, Lagrangian target",
   "$\\hat D_{s,t}$ from data, no teacher: diagonal share \\cfg{fmlmplus.diagonal_fraction}, boundary $b$ = \\cfg{fmlmplus.boundary_prob}, target \\cfg{fmlmplus.off_target}: $\\bar\\delta = \\mathrm{renorm}(\\max(\\hat D_{t,t}(x') - a (1 - t)\\, \\partial_t \\hat D_{s,t}(x), 10^{-8}))$, $a = \\frac{t-s}{1-s}$, $x' = x + a(\\hat D_{s,t}(x) - x)$ (rows with $t = 1$ keep PSD), clean context \\cfg{fmlmplus.sample_clean}, \\cfg{train.steps} steps"
+ ],
+ "L14_field_selfcond50": [
+  "Time-free denoiser from FLM, no clean positions, told its own draft on half the sequences",
+  "$\\hat D(x, z)$ with draft $z = \\mathrm{sg}[\\hat D(x, 0)]$ on a share \\cfg{loss.self_cond_prob} of the sequences, $z = 0$ otherwise; samplers pass $z \\leftarrow$ previous output"
  ]
 }

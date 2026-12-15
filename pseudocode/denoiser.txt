@@ -25,11 +25,12 @@ network input $a$ by the rule `model.cond`:
     duration: $a = 0$   // time-free
     state_time: $a = \tau(\hat t(I_t))$, $\hat t(x)$ the root of $(1 - t)^2 V + t^2 = \frac{1}{L} \sum_l \lVert x^l \rVert^2$   // time-free
     time: $a = \tau(t)$   // FLM
-$L(\theta) = \frac{1}{B} \sum_{i=1}^{B} w^{(i)} \frac{1}{L} \sum_{l \notin C^{(i)}} - \log \hat D(x^{(i)}, a^{(i)})^l_{y^{(i),l}}$   // all positions if `loss.freeze_context` is false and `loss.adaptive` is off
+draft $z^{(i)}$ (self-conditioning, if `model.self_cond`; otherwise $z = 0$): $z^{(i)} = \mathrm{sg}[\hat D(x^{(i)}, a^{(i)}, 0)]$ if $b^{(i)} = 1$, else $z^{(i)} = 0$; $b^{(i)} \sim \mathrm{Bernoulli}(q)$   // $q$ = `loss.self_cond_prob`; $\hat D(x, a, z) = \mathrm{softmax}(f_\theta(W_x x + W_z z, a))$, $W_z$ starts at 0
+$L(\theta) = \frac{1}{B} \sum_{i=1}^{B} w^{(i)} \frac{1}{L} \sum_{l \notin C^{(i)}} - \log \hat D(x^{(i)}, a^{(i)}, z^{(i)})^l_{y^{(i),l}}$   // all positions if `loss.freeze_context` is false and `loss.adaptive` is off
 
 == Generating samples (Euler)
 input: number of steps $K$, times $t_0 = 0 < \dots < t_K = 1$ by the rule `eval.grid`
-$x \sim \mathcal{N}(0, I)$
+$x \sim \mathcal{N}(0, I)$   // every sampler below: with `model.self_cond`, each call is $\hat D(x, a, z)$ with $z$ = the previous call's output ($z = 0$ at the first call)
 for $k = 0, \dots, K - 1$:
     $\kappa_k = \frac{t_{k+1} - t_k}{1 - t_k}$   // $\kappa_{K-1} = 1$
     $x \leftarrow (1 - \kappa_k) x + \kappa_k \hat D(x, a)$   // $a$ as in training, with $t = t_k$
