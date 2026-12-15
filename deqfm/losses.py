@@ -46,6 +46,17 @@ def partial_context(t, seq_len, frac=1.0):
 
 
 @nb.core
+def bank_state(bank, tokens, vocab_size, reparam):
+    """State built from a time bank: each sequence gets a progress vector u drawn uniformly from `bank` [N, L] (vectors
+    precomputed by the speed process on other sequences), t^l = tau^{-1}(u^l), x^l = (1 - t^l) x_0^l + t^l x_1^l with
+    its own noise and data; u^l = 1 gives a clean position. Returns (x, clean)."""
+    u = bank[torch.randint(len(bank), (tokens.shape[0],), device=bank.device)].float()
+    x1 = F.one_hot(tokens, vocab_size).float()
+    tl = torch.where(u >= 1, torch.ones_like(u), reparam.t(u)).unsqueeze(-1)
+    return (1 - tl) * torch.randn_like(x1) + tl * x1, u >= 1
+
+
+@nb.core
 def confidence(p, kind="maxprob"):
     """Confidence score g^l in [0, 1] of each position, from probabilities p [B, L, V] (equation 33 of the notes).
     maxprob: largest probability. margin: largest minus second largest. certainty: 1 - entropy / log V."""
@@ -117,7 +128,7 @@ def random_speed_times(t, seq_len, beta_max, frac=1.0):
 @nb.core
 @torch.no_grad()
 def speed_clock_state(score_fn, tokens, vocab_size, t, reparam, beta, power, base=1.0, kind="maxprob", steps=8, use=None,
-                      other=None, shuffle=False):
+                      other=None, shuffle=False, return_u=False):
     """State of the continuous adaptive-speed process in the decoding-error clock (the training side of
     `sampling.sample_speed_clock`), with the model in the loop and no gradient.
 
@@ -146,6 +157,8 @@ def speed_clock_state(score_fn, tokens, vocab_size, t, reparam, beta, power, bas
         if other is not None:
             plain = torch.where(other, torch.ones_like(plain), plain)
         u = torch.where(use.view(-1, 1), u, plain)
+    if return_u:          # the progress vectors only (time bank, scripts/make_time_bank.py)
+        return u
     return state(u), u >= 1
 
 
