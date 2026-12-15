@@ -32,7 +32,8 @@ def _adaptive(L, score_fn, tokens, vocab_size, t):
         other = partial_context(t, tokens.shape[1], L.context_frac) >= 1
     if L.adaptive == "speed_clock":
         return speed_clock_state(score_fn, tokens, vocab_size, t, get_reparam(vocab_size), L.adaptive_beta, L.adaptive_power,
-                                 L.adaptive_base, L.adaptive_score, L.adaptive_rollout_steps, use, other)
+                                 L.adaptive_base, L.adaptive_score, L.adaptive_rollout_steps, use, other,
+                                 L.adaptive_shuffle)
     return adaptive_state(score_fn, tokens, vocab_size, t, L.adaptive_h, L.adaptive_score, steps, use, other)
 
 

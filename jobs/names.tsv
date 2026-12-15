@@ -257,3 +257,4 @@ L12_A_lagrangian_s1	lm1b-adaptive-flow-map	Flow map of the clean-position field,
 L12_B_semigroup_s1	lm1b-adaptive-flow-map	Per-position flow map of the adaptive field 1+16g^2, semigroup target
 L12_B_lagrangian_s1	lm1b-adaptive-flow-map	Per-position flow map of the adaptive field 1+16g^2, Lagrangian target
 L13_B_semigroup_long	lm1b-adaptive-flow-map	Per-position flow map of the adaptive field 1+16g^2, semigroup, continued to 200k steps
+L11_frozen_speed_shuffled	lm1b-adaptive-speed	Field continued on frozen-speed times taken from another sequence of the batch
