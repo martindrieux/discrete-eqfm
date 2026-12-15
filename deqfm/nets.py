@@ -49,6 +49,24 @@ def make_fn(net, cond, clock, vocab_size, **kw):
     return fn
 
 
+class TempNet(torch.nn.Module):
+    """A network whose logits are divided by T at every call (sampling temperature of the denoiser / map output:
+    probabilities proportional to p^(1/T)). Attributes not found on the wrapper are read from the wrapped network."""
+
+    def __init__(self, net, temp):
+        super().__init__()
+        self.net, self.temp = net, float(temp)
+
+    def forward(self, *args, **kwargs):
+        return self.net(*args, **kwargs) / self.temp
+
+    def __getattr__(self, name):
+        try:
+            return super().__getattr__(name)
+        except AttributeError:
+            return getattr(self.net, name)
+
+
 def probs_fn(fn):
     def p(x, t, kappa):
         return fn(x, t, kappa).float().softmax(dim=-1)

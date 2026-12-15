@@ -25,8 +25,8 @@ def _judge(name, device):
 
 
 @torch.no_grad()
-def generative_perplexity(texts, max_length, judge="gpt2-large", device="cuda", group=16, batch=8):
-    """Returns (perplexity, number of scored tokens)."""
+def generative_perplexity(texts, max_length, judge="gpt2-large", device="cuda", group=16, batch=8, each=None):
+    """Returns (perplexity, number of scored tokens). `each` (a list): receives (nll sum, scored tokens) per sample."""
     tok, model = _judge(judge, device)
     total, count = 0.0, 0
     for i in range(0, len(texts), group):
@@ -42,6 +42,8 @@ def generative_perplexity(texts, max_length, judge="gpt2-large", device="cuda", 
             valid = (first_eos[..., 1:] | (x != tok.eos_token_id)[..., 1:]).double()
             total += (nll.double() * valid).sum().item()
             count += valid.sum().item()
+            if each is not None:
+                each.extend(zip((nll.double() * valid).sum(-1).tolist(), valid.sum(-1).tolist()))
     return float(torch.tensor(total / count).exp()), int(count)
 
 
@@ -61,14 +63,20 @@ def copy_rate(tokens, train_keys, n=8):
     return float(np.isin(ngram_keys(tokens.cpu().numpy(), n), train_keys).mean())
 
 
-def text_metrics(tokens, tokenizer, judge="gpt2-large", device="cuda", train_keys=None):
-    """tokens: LongTensor [N, L] in the model's vocabulary."""
+def text_metrics(tokens, tokenizer, judge="gpt2-large", device="cuda", train_keys=None, per_sample=False):
+    """tokens: LongTensor [N, L] in the model's vocabulary. per_sample: also return, per sample, the judge's summed
+    negative log-likelihood, its number of scored tokens and the sample's unigram entropy (for bootstrap errors)."""
     texts = tokenizer.batch_decode(tokens.cpu())
-    ppl, n = generative_perplexity(texts, tokens.shape[1], judge, device)
+    each = [] if per_sample else None
+    ppl, n = generative_perplexity(texts, tokens.shape[1], judge, device, each=each)
     t = tokens.cpu()
     out = {"gen_ppl": ppl, "entropy": unigram_entropy(t), "judge_tokens": n, "num": len(texts),
            # doubled tokens: share of positions equal to the previous one, and to the one two back (real text: about 0.1 % and 1 %)
            "dup1": (t[:, 1:] == t[:, :-1]).float().mean().item(), "dup2": (t[:, 2:] == t[:, :-2]).float().mean().item()}
     if train_keys is not None:
         out["copy8"] = copy_rate(tokens, train_keys)
+    if per_sample:
+        out["each_nll"] = [round(a, 4) for a, _ in each]
+        out["each_ntok"] = [int(b) for _, b in each]
+        out["each_entropy"] = [round(v, 5) for v in unigram_entropy(t, mean=False)]
     return out, texts
